@@ -1080,3 +1080,55 @@
   font-weight: 500;
   overflow-wrap: anywhere;
 }
+
+/* Quiet blue-grey account furniture, consistent with the new classic lobby.
+   Monetary gold remains gold and silver remains silver; controls are blue. */
+#qasr-home.classic-lobby .qasr-nav .ct-hub-launch {
+  display:flex;flex-direction:row;align-items:center;justify-content:flex-start;
+  background:transparent;border:0;border-left:2px solid transparent;border-radius:2px;
+  color:#c9d6e2;gap:8px;
+}
+#qasr-home.classic-lobby #home-profile {
+  display:flex;flex-direction:row;align-items:center;gap:8px;
+  justify-content:flex-start;min-height:49px;padding:5px 5px 8px;border:0;border-bottom:1px solid #90abc23a;
+  border-radius:0;margin-bottom:3px;
+}
+#qasr-home.classic-lobby #home-profile .ct-home-name{min-width:0;width:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#qasr-home.classic-lobby #home-profile .ct-home-avatar {width:34px;flex:none}
+#qasr-home.classic-lobby .ct-hub-launch.has-profile {color:#ebf3fa}
+#qasr-home.classic-lobby .ct-hub-launch.has-profile .ct-home-name {color:#ebf3fa}
+#qasr-home.classic-lobby .ct-lobby-wallet-slot {margin-left:0;display:flex;align-items:center;justify-content:flex-end;}
+#qasr-home.classic-lobby .ct-coins{flex-wrap:nowrap;gap:4px}
+#qasr-home.classic-lobby .ct-coins .ct-coin {border-radius:2px;padding:5px 6px;background:#162636a8;border-color:#88a5bc43;}
+#qasr-home.classic-lobby .ct-coins .ct-coin-gold {color:#e8c788}
+#profile-hub {
+ --ink:#e8edf5;--muted:#a9bace;--line:#839cb64d;--accent:#a9cbeb;--base:#1a2938;--surface:#233447;--soft:#2c4054;
+ background: radial-gradient(ellipse at 120% 0%,#5f7c9a35,transparent 58%),var(--base);
+ border-color:#829ab864;border-radius:5px;
+}
+#profile-hub .ct-hub-btn.primary{background:#9bc0df;border-color:#b9d1e5;color:#142d44}
+#profile-hub .ct-hub-tabs button[aria-pressed='true']{color:#d8eaf9}
+@media(max-height:360px) and (orientation:landscape){
+ #qasr-home.classic-lobby .qasr-nav:has(.ct-hub-launch){display:flex;flex-direction:column;}
+ #qasr-home.classic-lobby #home-profile{min-height:37px;padding:3px 4px;margin-bottom:1px;gap:5px;}
+ #qasr-home.classic-lobby #home-profile .ct-home-avatar{width:25px;}
+}
+@media(orientation:portrait){
+ #qasr-home.classic-lobby .qasr-nav:has(.ct-hub-launch){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));}
+ #qasr-home.classic-lobby .qasr-nav .ct-hub-launch{gap:5px}
+ #qasr-home.classic-lobby #home-profile{min-height:36px;padding:4px 6px;border:0;margin:0;gap:5px}
+ #qasr-home.classic-lobby #home-profile .ct-home-avatar{width:22px}
+ #qasr-home.classic-lobby .ct-coins .ct-coin{font-size:10px;padding:4px 5px}
+}
+#profile-hub .ct-hub-segments button[aria-pressed='true'],
+#profile-hub .ct-hub-actions button[aria-pressed='true']{
+ background:#7196b333;border-color:#9abddd;color:#e3f2ff;
+}
+/* Only four primary nav sections remain in 0.7.1. */
+#qasr-home.classic-lobby .qasr-nav:has(.ct-hub-launch) button{min-height:42px}
+@media(orientation:portrait){
+ #qasr-home.classic-lobby .qasr-nav:has(.ct-hub-launch){
+  grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;
+ }
+ #qasr-home.classic-lobby .qasr-nav:has(.ct-hub-launch) button{min-height:37px}
+}

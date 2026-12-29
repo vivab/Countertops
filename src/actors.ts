@@ -3,6 +3,12 @@ import * as T from 'three'
 import R from '@dimforge/rapier3d-compat'
 import { V, type Kit } from './models'
 import { clamp } from './simulation'
+import {
+  NpcLocomotion,
+  type FootClear,
+  type FootFloor,
+  type NpcPose,
+} from './npc-locomotion'
 type Part = {
   node: T.Object3D
   collider: R.Collider
@@ -150,6 +156,8 @@ export class Actor {
   private motionTime?: number
   private motionBlend = 0
   private jumpCycle = -1
+  private readonly groundMotion = new NpcLocomotion()
+  private aimBlend = 0
   constructor(
     make: Kit,
     scene: T.Scene,
@@ -418,7 +426,98 @@ export class Actor {
       boot.quaternion.premultiply(inverse)
     }
   }
-  pose(time: number, walk = 0, phase = 0, duck = 0, air = 0) {
+  // The actual moving avatar root determines the contact trajectory, so
+  // navigation slowdown, turns and stair elevations are reflected in its pose.
+  // Local first-person legs and the airborne sandbox demo retain their own IK.
+  resetLocomotion(side: 0 | 1 = 0) {
+    this.groundMotion.reset(side)
+    this.aimBlend = 0
+  }
+  locomote(
+    time: number,
+    dt: number,
+    duck: number,
+    aiming: boolean,
+    recoil: number,
+    floor: FootFloor,
+    clear?: FootClear,
+  ) {
+    if (this.hp <= 0) {
+      this.follow()
+      return
+    }
+    const frame = this.groundMotion.sample(
+      this.model.position,
+      this.model.rotation.y,
+      duck,
+      dt,
+      floor,
+      clear,
+    )
+    this.aimBlend +=
+      ((aiming ? 1 : 0) - this.aimBlend) * (1 - Math.exp(-dt * 9))
+    this.pose(
+      time,
+      frame.speed,
+      frame.phase,
+      duck,
+      0,
+      frame,
+      this.aimBlend,
+      recoil,
+    )
+    return frame
+  }
+  private plantedLegPose(frame: NpcPose) {
+    const hips = this.node('hips')
+    hips.position.set(frame.hipX, frame.hipY, frame.hipZ)
+    const root = this.model.position,
+      yaw = this.model.rotation.y
+    const c = Math.cos(yaw),
+      s = Math.sin(yaw)
+    for (const [i, prefix] of ['L', 'R'].entries()) {
+      const thigh = this.node(prefix + 'Thigh'),
+        shin = this.node(prefix + 'Shin'),
+        boot = this.node(prefix + 'Boot')
+      const foot = frame.feet[i]
+      const dx = foot.x - root.x,
+        dz = foot.z - root.z
+      const x = (dx * c - dz * s) * 100 - hips.position.x - thigh.position.x
+      const y = (foot.y - root.y) * 100 - hips.position.y
+      const z = (dx * s + dz * c) * 100 - hips.position.z
+      // World-locked ankle target becomes a local two-link triangle. Roll
+      // handles diagonal steps; both original rigid limb lengths stay fixed.
+      const roll = Math.atan2(x, Math.max(1e-3, -y))
+      const dy = -Math.hypot(x, y)
+      const l1 = 43,
+        l2 = 39,
+        d = Math.hypot(dy, z)
+      const knee = Math.acos(
+        clamp((d * d - l1 * l1 - l2 * l2) / (2 * l1 * l2), -1, 1),
+      )
+      const pitch =
+        Math.atan2(-z, -dy) -
+        Math.atan2(l2 * Math.sin(knee), l1 + l2 * Math.cos(knee))
+      thigh.rotation.set(pitch, 0, roll, 'ZXY')
+      shin.rotation.set(knee, 0, 0)
+      const inverse = thigh.quaternion
+        .clone()
+        .multiply(shin.quaternion)
+        .invert()
+      boot.rotation.set(0, foot.yaw - yaw, 0)
+      boot.quaternion.premultiply(inverse)
+    }
+  }
+  pose(
+    time: number,
+    walk = 0,
+    phase = 0,
+    duck = 0,
+    air = 0,
+    contacts?: NpcPose,
+    aim = 0,
+    recoil = 0,
+  ) {
     if (this.hp <= 0) {
       this.follow()
       return
@@ -429,31 +528,48 @@ export class Actor {
     if (this.local)
       this.node('hips').position.y =
         92 - duck * 48 + walk * Math.abs(Math.sin(phase)) * 2
+    else if (contacts) this.plantedLegPose(contacts)
     else this.legPose(walk, phase, duck, air)
     torso.rotation.set(
       0.08 +
         0.27 * duck +
         idle * 0.018 -
         this.hurt * 0.3 +
-        (this.local ? 0 : air * 0.12 + duck * 0.18),
-      0.14,
-      0.025 * idle,
+        (this.local ? 0 : air * 0.12 + duck * 0.18) +
+        (contacts ? walk * 0.095 * (1 - aim * 0.6) : 0),
+      contacts
+        ? 0.075 + walk * Math.sin(phase) * 0.07 * (1 - aim * 0.65)
+        : 0.14,
+      0.025 * idle +
+        (contacts ? -0.043 * contacts.lateral - 0.026 * contacts.turning : 0),
     )
     head.rotation.set(-torso.rotation.x + 0.045, -0.12, -0.067)
     head.position.x = -1.6
     const pistol = this.weapon === 1
     const cycle = (time + (pistol ? 4 : 0)) % 10
     const reload =
-      cycle >= 6 && cycle <= 8 ? Math.sin(((cycle - 6) * Math.PI) / 2) ** 2 : 0
-    const shot =
-      cycle < 0.5 ? Math.exp(-(cycle % (pistol ? 0.25 : 0.1)) * 25) : 0
+      !contacts && cycle >= 6 && cycle <= 8
+        ? Math.sin(((cycle - 6) * Math.PI) / 2) ** 2
+        : 0
+    const shot = contacts
+      ? clamp(recoil)
+      : cycle < 0.5
+        ? Math.exp(-(cycle % (pistol ? 0.25 : 0.1)) * 25)
+        : 0
     const transition = clamp(reload * 2.35)
     const pull = clamp((reload - 0.49) * 2)
     const base = grips[this.weapon]
     this.gun.position.set(
       pistol ? -2 : -8,
-      (pistol ? 41 : 39) - reload * 8 + shot * 1.6 + idle * 0.4,
-      (pistol ? 49 : 37) - shot * 2 - reload * (pistol ? 12 : 3),
+      (pistol ? 41 : 39) -
+        reload * 8 +
+        shot * 1.6 +
+        idle * 0.4 -
+        (contacts ? (1 - aim) * 4 : 0),
+      (pistol ? 49 : 37) -
+        shot * 2 -
+        reload * (pistol ? 12 : 3) -
+        (contacts ? (1 - aim) * 3 : 0),
     )
     const magazine = this.gun.getObjectByName('mag')!
     magazine.position.y = (pistol ? -2 : -1) - pull * 15
@@ -462,7 +578,8 @@ export class Actor {
       (pistol ? 0.12 : 0.17) +
         shot * 0.12 +
         reload * (pistol ? 0.19 : -0.21) +
-        duck * 0.19,
+        duck * 0.19 +
+        (contacts ? (1 - aim) * 0.15 + walk * 0.018 * Math.cos(phase) : 0),
       Math.PI + (pistol ? -0.025 : 0.115) + reload * 0.21,
       -0.05 - reload * 0.43,
       'YXZ',
@@ -682,6 +799,7 @@ export class Actor {
     this.motionTime = undefined
     this.motionBlend = 0
     this.jumpCycle = -1
+    this.resetLocomotion()
     this.pose(0)
   }
 }

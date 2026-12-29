@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { ShadowCadence } from './shadow-cadence'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import R from '@dimforge/rapier3d-compat'
 import { Controls, el, menu } from './input'
@@ -184,6 +185,8 @@ async function boot() {
   pmrem.dispose()
   renderer.autoClear = false
   renderer.shadowMap.type = T.PCFShadowMap
+  const shadowCadence = new ShadowCadence()
+  renderer.shadowMap.autoUpdate = false
   const botGroup = match ? new QasrBots(make, scene, world) : null
   const trainingActors = match
     ? []
@@ -239,6 +242,8 @@ async function boot() {
       quality = q
       res = 1
       renderer.shadowMap.enabled = q > 0
+      shadowCadence.reset()
+      renderer.shadowMap.needsUpdate = false
       range.sun.shadow.mapSize.setScalar(q === 2 ? 2048 : 1024)
       range.sun.shadow.map?.dispose()
       range.sun.shadow.map = null
@@ -357,6 +362,7 @@ async function boot() {
     }
   }
   function resetRound() {
+    shadowCadence.reset()
     range.reset()
     if (match) botGroup?.reset(selectedTeam, match.round)
     else trainingActors.forEach((a) => a.reset())
@@ -1087,6 +1093,7 @@ async function boot() {
     // Drop accumulated time and every held contact on both entry and return;
     // a resumed animation frame must not catch up time spent away.
     resetElapsed = true
+    shadowCadence.reset()
     acc = 0
     control.clear()
     document.dispatchEvent(new Event('qasr-pause'))
@@ -1123,6 +1130,7 @@ async function boot() {
     if (menu.open || ui.paused || externallyPaused()) {
       if (match?.interaction?.owner === 'player') match.cancelInteraction()
       hud()
+      shadowCadence.reset()
       acc = 0
       start = now
       frames = 0
@@ -1152,6 +1160,7 @@ async function boot() {
     const visible = observed?.visible
     if (observed) observed.visible = false
     try {
+      renderer.shadowMap.needsUpdate = shadowCadence.next(quality)
       renderer.render(scene, camera)
     } finally {
       if (observed) observed.visible = visible!

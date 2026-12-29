@@ -920,6 +920,33 @@ function districtArt(art: CityArt) {
     ivory = 0xf5dfaa,
     mint = 0x458184,
     brass = 0xca9950;
+  // Expanded canal souk: blue glazed ceramic bands and shaded cloth under
+  // a walkable wing of the city. The thin beams sit against the roof.
+  for(let i=0;i<5;i++){
+    const z=-2.3+i*2.6;
+    art.box(-37.1,3.83,z,7.7,.18,.22,"wood",0x6a4930);
+    art.box(-40.72,1.45,z,.04,1.65,1.60,"cloth",i%2?mint:blue);
+    for(let k=0;k<3;k++)art.box(-40.68,.78+k*.21,z,.025,.065,1.55,"cloth",ivory);
+  }
+  // The new copper caravansary has warm enamel pillars and directional
+  // arches. Decoration is flush with the solid walls or above head height.
+  for(let i=0;i<5;i++){
+    const z=-4.95+i*2.97;
+    art.box(37.5,4.24,z,6.9,.18,.21,"wood",0x684737);
+    for(const x of [34.31,40.69]){
+      art.box(x,3.73,z,.115,.85,.23,"trim",clay);
+      art.box(x,3.32,z,.15,.13,.32,"stone",ivory);
+    }
+  }
+  // Original geometric tile medallion on the raised orange-gold garden.
+  for(let i=0;i<28;i++){
+    const a=i/28*tau;
+    art.box(28.7+Math.sin(a)*2.65,.553,14.7+Math.cos(a)*2.65,.17,.008,.38,"trim",i%3?clay:ivory,a);
+  }
+  for(let i=0;i<8;i++){
+    const a=i/8*tau;
+    art.box(28.7+Math.sin(a)*1.13,.554,14.7+Math.cos(a)*1.13,.37,.009,.37,"trim",i%2?mint:brass,Math.PI/4+a);
+  }
   // The souk's opaque partition bears a small glazed geometric mosaic on both
   // faces; the wall is the actual collision solid, not a decorative fake.
   for (const sign of [-1, 1]) {
@@ -1186,15 +1213,15 @@ export class QasrMap {
     sky(scene);
     scene.add(new T.HemisphereLight(0xd0e9fa, 0xbba37b, 1.16), this.sun);
     scene.environmentIntensity = 0.37;
-    this.sun.position.set(-38, 49, -29);
+    this.sun.position.set(-53, 65, -38);
     this.sun.castShadow = true;
     Object.assign(this.sun.shadow.camera, {
-      left: -43,
-      right: 43,
-      top: 40,
-      bottom: -40,
+      left: -64,
+      right: 64,
+      top: 61,
+      bottom: -61,
       near: 0.2,
-      far: 135,
+      far: 190,
     });
     this.sun.shadow.normalBias = 0.035;
     this.sun.shadow.bias = -0.0002;
@@ -1211,7 +1238,7 @@ export class QasrMap {
     this.surfaces.set(ground.handle, "stone");
     // One uninterrupted dune plane, so the irregular playable walls do not
     // sit on a telltale square plinth in overhead or elevated views.
-    art.box(0, -0.25, 0, 170, 0.5, 170, "sand", tint.dust);
+    art.box(0, -0.25, 0, 206, 0.5, 206, "sand", tint.dust);
     // Graybox first: every rectangular level solid becomes exactly one
     // physics collider, located independently of the visual decoration.
     for (const s of QASR_SOLIDS) {
@@ -1273,9 +1300,9 @@ export class QasrMap {
         fencedScreen(art, s);
         continue;
       }
-      const districtColor = s.id.startsWith("indigo")
+      const districtColor = s.id.startsWith("indigo") || s.id.startsWith("canal-")
         ? 0xa9bbc0
-        : s.id.startsWith("arcade")
+        : s.id.startsWith("arcade") || s.id.startsWith("caravan-")
           ? 0xe8b58d
           : s.id.startsWith("bathhouse")
             ? 0xc1bba4
@@ -1339,7 +1366,7 @@ export class QasrMap {
       if (s.kind === "arch") {
         // Long covered side streets open at their north/south ends. Their
         // roof's longer axis is depth rather than the entrance's width.
-        archTrim(art, s, s.id.includes("tunnel-roof") || s.w >= s.d);
+        archTrim(art, s, s.id.endsWith("-roof") || s.w >= s.d);
         if (s.id.includes("gate"))
           art.box(
             s.x,
@@ -1370,7 +1397,9 @@ export class QasrMap {
         if (
           s.id.startsWith("indigo-") ||
           s.id.startsWith("arcade-") ||
-          s.id.startsWith("bathhouse-")
+          s.id.startsWith("bathhouse-") ||
+          s.id.startsWith("canal-") ||
+          s.id.startsWith("caravan-")
         ) {
           art.box(
             s.x,
@@ -1380,9 +1409,9 @@ export class QasrMap {
             0.24,
             s.d + 0.015,
             "trim",
-            s.id.startsWith("indigo")
+            s.id.startsWith("indigo") || s.id.startsWith("canal-")
               ? 0x4c6f87
-              : s.id.startsWith("arcade")
+              : s.id.startsWith("arcade") || s.id.startsWith("caravan-")
                 ? 0xb87352
                 : 0x648080,
           );
@@ -1439,20 +1468,22 @@ export class QasrMap {
     // The palms are scenery at the exterior edge (no hidden collision),
     // with an authentic silhouette above the city roofs and courtyard walls.
     for (const [i, p] of [
-      [-33.5, -26],
-      [-37.5, -9],
-      [-36.5, 12],
-      [33, -24],
-      [35.7, -8],
-      [33, 12],
-      [-26, 30],
-      [25, 30],
+      [-43.7, -29.8],
+      [-50.5, -10.0],
+      [-50.2, 15.0],
+      [49.5, -24.0],
+      [46.7, -5.0],
+      [50.3, 12.0],
+      [-32.8, 41.0],
+      [22.0, 38.0],
+      [-10.0, 47.0],
+      [2.4,-40.0],
     ].entries())
       palm(art, p[0], p[1], 0, 5.9 + (i % 3) * 0.65, 130 + i * 19);
     // Distant low-poly desert ridges around the city perimeter.
     for (let i = 0; i < 20; i++) {
       const a = (i * tau) / 20,
-        dist = 62 + (i % 3) * 6;
+        dist = 78 + (i % 3) * 6;
       const g = new T.ConeGeometry(9 + (i % 4) * 2, 6 + (i % 5) * 1.6, 6);
       g.scale(1.6, 0.75, 1);
       g.rotateY(a + 0.25);

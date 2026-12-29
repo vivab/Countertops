@@ -368,15 +368,31 @@ export function mountProfileHub() {
   const profileNav = button('Профиль', () => open('profile'), 'home-profile')
   profileNav.replaceChildren(navAvatar, navTitle)
   const marketNav = button('Рынок', () => open('market'), 'home-market')
-  for (const b of [profileNav, marketNav]) {
+  const friendsNav = button('Друзья', () => open('friends'), 'home-friends')
+  const icon = (path: string) => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    svg.setAttribute('viewBox', '0 0 24 24')
+    svg.classList.add('classic-icon')
+    svg.setAttribute('aria-hidden', 'true')
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+    p.setAttribute('d', path)
+    svg.append(p)
+    return svg
+  }
+  marketNav.prepend(icon('M4 5h16l-2 10H6L4 5zM8 19h.5M16 19h.5M2 3h2'))
+  friendsNav.prepend(
+    icon(
+      'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21v-2a8 8 0 0116 0v2M3 5a3 3 0 010 6M2 14a5 5 0 00-1 5',
+    ),
+  )
+  for (const b of [profileNav, marketNav, friendsNav]) {
     b.className = 'ct-hub-launch'
     b.setAttribute('aria-haspopup', 'dialog')
     b.setAttribute('aria-controls', dialog.id)
     nav.insertBefore(b, document.getElementById('home-options'))
   }
   const lobbyWalletSlot = element('div', 'ct-lobby-wallet-slot')
-  const lobbyEyebrow = home.querySelector('.qasr-selection .qasr-eyebrow')
-  lobbyEyebrow?.append(lobbyWalletSlot)
+  home.querySelector('#home-wallet-anchor')?.append(lobbyWalletSlot)
   document.body.append(dialog)
   for (const event of ['keydown', 'keyup'])
     dialog.addEventListener(event, (e) => e.stopPropagation())

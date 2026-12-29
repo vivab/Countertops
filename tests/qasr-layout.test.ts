@@ -62,6 +62,9 @@ test("ridge perimeter is closed, visibly irregular and enforced outside its conc
       ),
     ) / 2;
   assert.ok(o.length >= 16);
+  // 0.6 enclosed area was 3458 square units. The new perimeter contains
+  // real linked districts rather than just scenery scaling.
+  assert.ok(area >= 5900 && area / 3458 > 1.7);
   assert.ok(area / ((b.maxX - b.minX) * (b.maxZ - b.minZ)) < 0.8);
   for (let i = 0; i < o.length; i++) {
     const a = o[i],
@@ -73,11 +76,11 @@ test("ridge perimeter is closed, visibly irregular and enforced outside its conc
     assert.ok(!qasrPointClear(wall.x, wall.z, 0));
   }
   for (const [x, z] of [
-    [-32, 26],
-    [28, -31],
-    [32, 8],
-    [-29, -28],
-    [18, 30],
+    [-45, 28],
+    [35, -36],
+    [46, 1],
+    [-39, -33],
+    [29, 34],
   ]) {
     assert.ok(!qasrInside(x, z));
     assert.ok(!qasrPointClear(x, z, 0));
@@ -155,6 +158,12 @@ test("all graph links, team spawns, interiors and objective pads are physically 
   assert.ok(
     !qasrLineClear({ x: -11.8, y: 6, z: -4.8 }, { x: -11.8, y: 0.7, z: -4.8 }),
   );
+  assert.ok(qasrPointClear(-36,4,0));
+  assert.ok(qasrPointClear(37.5,1.3,0));
+  assert.ok(qasrLineClear({x:-36,y:1.55,z:-3.8},{x:-36,y:1.55,z:10.4}));
+  assert.ok(qasrLineClear({x:37,y:1.55,z:-6.5},{x:37,y:1.55,z:9.1}));
+  assert.ok(!qasrLineClear({x:-36,y:6,z:4},{x:-36,y:.5,z:4}));
+  assert.ok(!qasrLineClear({x:37.5,y:6,z:1.3},{x:37.5,y:.5,z:1.3}));
 });
 test("measured team access: CT arrives first on both sites; both sides have alternatives", () => {
   const lengths = (team: string) => ["a", "b"].map((id) => shortest(team, id));
@@ -194,6 +203,10 @@ test("measured team access: CT arrives first on both sites; both sides have alte
         side + " should not see the site from spawn",
       );
     }
+  // Each added district is connected to both sites and both spawn entrances.
+  for (const id of ["west","east","caravan-garden","west-trader-court","arrival-east-market"])
+    for (const target of ["ct","t","a","b"])
+      assert.ok(Number.isFinite(shortest(id,target)),id+" → "+target);
 });
 test("all 25 opposing spawn pairs are mutually hidden at standing head/chest heights", () => {
   for (const [i, t] of QASR_SPAWNS.t.entries())
@@ -213,7 +226,7 @@ test("all 25 opposing spawn pairs are mutually hidden at standing head/chest hei
 const mk = (x: number, z: number) => {
   const world = new R.World({ x: 0, y: -9.81, z: 0 });
   world.createCollider(
-    R.ColliderDesc.cuboid(40, 0.25, 40).setTranslation(0, -0.25, 0),
+    R.ColliderDesc.cuboid(54, 0.25, 54).setTranslation(0, -0.25, 0),
   );
   for (const s of QASR_SOLIDS)
     world.createCollider(
@@ -232,7 +245,7 @@ const mk = (x: number, z: number) => {
   }
   return { world, p };
 };
-test("actual player climbs both A stairs and crosses three indoor buildings in both directions", async () => {
+test("actual player climbs both A stairs, new garden stairs and crosses five indoor buildings in both directions", async () => {
   await R.init();
   for (const [x, z, ex, ez] of [
     [21, -6.8, 21, -16],
@@ -245,6 +258,14 @@ test("actual player climbs both A stairs and crosses three indoor buildings in b
     [17.2, 12, 17.2, -1.7],
     [-14.8, -4.8, -8.4, -4.8],
     [-8.4, -4.8, -14.8, -4.8],
+    [-36,-3.8,-36,10.4],
+    [-36,10.4,-36,-3.8],
+    [37,-6.5,37,9.1],
+    [37,9.1,37,-6.5],
+    [28.7,9.5,28.7,14.7],
+    [28.7,14.7,28.7,9.5],
+    [28.7,20.05,28.7,14.7],
+    [28.7,14.7,28.7,20.05],
   ]) {
     const { world, p } = mk(x, z);
     try {

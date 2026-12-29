@@ -45,22 +45,27 @@ try {
   await ready()
   await tick(1)
   assert.ok(await page.locator('#qasr-home').isVisible())
-  assert.equal(
-    await page.locator('#home-match').getAttribute('aria-pressed'),
-    'true',
-  )
+  assert.equal(await page.locator('#home-mode-picker').isVisible(), false)
+  for (const id of ['match', 'tdm', 'training', 'ct', 't'])
+    assert.equal(await page.locator('#home-' + id).isVisible(), false)
   await page.waitForFunction(() => {
     const p = document.getElementById('home-portrait')
     return p.naturalWidth > 0 && !p.hidden
   })
   await capture('home')
+  await page.locator('#home-play').tap()
+  assert.ok(await page.locator('#home-mode-picker').isVisible())
+  assert.equal(
+    await page.locator('#home-match').getAttribute('aria-pressed'),
+    'true',
+  )
   await page.locator('#home-t').tap()
   await page.waitForFunction(() => {
     const p = document.getElementById('home-portrait')
     return p.src.endsWith('qasr-t.webp') && p.naturalWidth > 0 && !p.hidden
   })
   await capture('home-t')
-  await page.locator('#home-play').tap()
+  await page.locator('#home-confirm-play').tap()
   await tick(1).catch(() => {})
   await page.waitForURL(/mode=match&team=t/)
   await ready()
@@ -113,8 +118,9 @@ try {
   await ready()
   await tick(1)
   assert.ok(await page.locator('#qasr-home').isVisible())
-  await page.locator('#home-training').tap()
   await page.locator('#home-play').tap()
+  await page.locator('#home-training').tap()
+  await page.locator('#home-confirm-play').tap()
   await tick(1).catch(() => {})
   await page.waitForURL(/mode=training/)
   await ready()
@@ -130,10 +136,7 @@ try {
   console.error('Browser diagnostic:', page.url(), errors)
   try {
     console.error(
-      (await page.locator('body').innerText({ timeout: 3000 })).slice(
-        0,
-        600,
-      ),
+      (await page.locator('body').innerText({ timeout: 3000 })).slice(0, 600),
     )
     await capture('failure')
   } catch {}

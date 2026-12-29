@@ -1,11 +1,12 @@
 import { pose } from './motion'
+import { downloadedProp, downloadedArtState } from './downloaded-weapons'
 import {
   DUAL_LANE,
   makeArenaProp,
   makeHeldProp,
   type ArenaPropKind,
 } from './view-skins'
-import { grips, viewElbows } from './grips'
+import { grips, viewElbows, downloadedGripFits } from './grips'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
@@ -434,6 +435,12 @@ export class View {
       fresh?: T.Object3D
       home?: T.Vector3
       twin?: T.Object3D
+      support?: [number, number, number]
+      muzzleUncovered?: [number, number, number]
+      sil?: T.Object3D
+      magContact?: [number, number, number]
+      twinMag?: T.Object3D
+      twinMagHome?: T.Vector3
     }
   >()
   private activeVariant: ReturnType<View['variants']['get']>
@@ -535,17 +542,27 @@ export class View {
       a = carried ? '' : w.action,
       t = w.progress
     const id = carried ? 'carry-' + carried : w.gun.id
-    if (this.propId !== id) {
-      this.propId = id
+    const external = carried ? undefined : downloadedProp(id)
+    const visualKey = external ? 'asset-' + id : id
+    if (this.propId !== visualKey) {
+      this.propId = visualKey
+      const canvas = document.getElementById('game')
+      if (canvas) {
+        canvas.dataset.weaponId = id
+        canvas.dataset.weaponArt = carried
+          ? 'local-prop'
+          : downloadedArtState(id)
+      }
+
       if (this.activeVariant) this.rig.remove(this.activeVariant.gun)
-      let variant = this.variants.get(id)
+      let variant = this.variants.get(visualKey)
       if (!variant) {
         const prop = carried
           ? {
               body: makeArenaProp(carried),
               muzzle: [0, 0, 0] as [number, number, number],
             }
-          : makeHeldProp(id)
+          : (external ?? makeHeldProp(id))
         if (carried && prop) prop.body.scale.setScalar(objective ? 55 : 44)
         if (prop) {
           const mag = prop.body.getObjectByName('mag')
@@ -562,8 +579,17 @@ export class View {
             fresh,
             home,
             twin: prop.body.getObjectByName('twin'),
+            support: external?.support,
+            muzzleUncovered: external?.muzzleUncovered,
+            sil: external?.body.getObjectByName('sil'),
+            magContact: external?.magContact,
+            twinMag: prop.body.getObjectByName('twin')?.getObjectByName('mag'),
+            twinMagHome: prop.body
+              .getObjectByName('twin')
+              ?.getObjectByName('mag')
+              ?.position.clone(),
           }
-          this.variants.set(id, variant)
+          this.variants.set(visualKey, variant)
         }
       }
       this.activeVariant = variant
@@ -574,9 +600,17 @@ export class View {
         this.rig.add(this.twinHand)
       }
     }
+    const canvas = document.getElementById('game')
+    if (
+      canvas &&
+      !carried &&
+      canvas.dataset.weaponArt !== downloadedArtState(id)
+    )
+      canvas.dataset.weaponArt = downloadedArtState(id)
     const variant = this.activeVariant,
       dual = id === 'dualies',
       mirrored = dual || objective
+    const fit = external ? downloadedGripFits[id] : undefined
     for (const [j, g] of this.pieces.entries()) {
       g.gun.visible = j === i && !variant
       g.l.visible = j === i && !mirrored
@@ -590,7 +624,7 @@ export class View {
     const fresh = variant ? variant.fresh : base.fresh
     const home = variant ? variant.home : base.home
     const bolt = variant ? undefined : base.bolt
-    const sil = variant ? undefined : base.sil
+    const sil = variant ? variant.sil : base.sil
     const trigger = variant ? undefined : base.trigger
     const load = a === 'reload',
       ak = i === 0,
@@ -621,13 +655,29 @@ export class View {
       ? [2, -9.5, -47, 0.5, -0.1, 0.02]
       : carried
         ? [13, -11.5, -35, 0.12, -0.16, -0.05]
-        : pose(w)
+        : dual && a === 'inspect'
+          ? // A paired inspection keeps both palms and both art props inside
+            // the camera. The single-sidearm roll would swing the mirrored
+            // hand past the near plane. Ease the pair back and tilt together;
+            // both grips continue to share their own unchanged art anchors.
+            [
+              14.4 - 0.65 * check,
+              -6.1 + 1.65 * check,
+              -35.6 - 8.5 * check,
+              0.012 + 0.18 * check,
+              -0.025 + 0.13 * Math.sin(2 * Math.PI * t) * check,
+              -0.048 + 0.07 * Math.sin(2 * Math.PI * t) * check,
+            ]
+          : pose(w)
+    const framing = fit?.framing ?? [0, 0, 0]
+    const frameBlend = 1 - 0.28 * Math.max(check, draw)
     const stride = Math.sin(p.phase)
     const pace = blade ? 1.26 : ak ? 0.62 : 0.87
     this.rig.position
       .set(
-        x + pace * stride * bob + this.lagX,
+        x + framing[0] * frameBlend + pace * stride * bob + this.lagX,
         y +
+          framing[1] * frameBlend +
           breath -
           0.48 * bob * Math.cos(p.phase * 2) -
           run * (blade ? 2 : 1.6) +
@@ -635,7 +685,7 @@ export class View {
           p.duck * 0.76 +
           this.landingBlend * 17 -
           p.vy * 0.31,
-        z + k * (ak ? 4.1 : 2.9) + run * (ak ? 2 : 4),
+        z + framing[2] * frameBlend + k * (ak ? 4.1 : 2.9) + run * (ak ? 2 : 4),
       )
       .multiplyScalar(0.01)
     this.rig.rotation.set(
@@ -663,13 +713,34 @@ export class View {
         part.rotation.x = pull * (ak ? 0.61 : 0)
       }
     }
+    if (dual && variant?.twinMag && variant.twinMagHome) {
+      // A paired visual reload follows the existing action clock, keeping
+      // both mirrored fists attached to their own art throughout.
+      const offset = load ? wave(t, 0.21, 0.42) - wave(t, 0.52, 0.73) : 0
+      variant.twinMag.position
+        .copy(variant.twinMagHome)
+        .add(new V(4 * offset, -18 * offset, 3 * offset))
+      variant.twinMag.rotation.x = 0.24 * offset
+    }
     const anchors = grips[i]
-    r.rotation.set(0, 0, 0)
+    r.rotation.set(...(fit?.rightTilt ?? [0, 0, 0]))
+    r.scale.set(...(fit?.rightScale ?? [1, 1, 1]))
+    l.scale.set(...(fit?.leftScale ?? [1, 1, 1]))
+    if (mirrored) l.scale.set(-r.scale.x, r.scale.y, r.scale.z)
     r.position.fromArray(anchors.right)
     l.position.fromArray(anchors.left)
-    l.rotation.set(0, 0, 0)
-    if (variant && ak)
-      l.position.z = Math.max(l.position.z, variant.muzzle[2] * 0.53)
+    l.rotation.set(...(fit?.leftTilt ?? [0, 0, 0]))
+    if (variant && ak) {
+      if (variant.support) l.position.fromArray(variant.support)
+      else l.position.z = Math.max(l.position.z, variant.muzzle[2] * 0.53)
+    }
+    if (fit) {
+      r.position.add(new V(...fit.right))
+      l.position.add(new V(...fit.left))
+      // Single sidearm support follows the same corrected right palm.
+      if (i === 1 && !dual) l.position.add(new V(...fit.right))
+    }
+    const restSupport = l.position.clone()
     if (dual) {
       const left = w.lastHand === 'left' ? k : 0
       const lift = load ? Math.sin(Math.PI * t) : 0
@@ -680,6 +751,7 @@ export class View {
         1 + left * 1.8 + lift * 2,
       )
       l.position.copy(r.position).add(variant!.twin!.position)
+      if (fit) l.rotation.set(r.rotation.x, -r.rotation.y, -r.rotation.z)
     }
     const inverse = this.rig.quaternion.clone().invert()
     const toRig = (point: T.Vector3) =>
@@ -719,50 +791,71 @@ export class View {
     } else if (dual) {
       // Each mirrored palm stays with its own screen prop.
     } else if (load && mag) {
-      const target = new V(...(ak ? [0, -8, -1.6] : [0, -8.7, 1.2]))
-        .applyQuaternion(mag.quaternion)
-        .add(mag.position)
-      l.position.lerp(target, grip)
-      l.position.x -= Math.sin(grip * Math.PI) * (ak ? 9 : 5)
-      l.position.lerp(
-        new V(
-          ak ? 5 : 0,
-          ak ? 3 : 1.4,
-          (ak ? -14 : 0) + (bolt?.position.z ?? 0),
-        ),
-        rack,
-      )
-      l.position.y += Math.sin(Math.PI * rack) * 12
-      l.rotation.set(
-        ak ? pull * 0.61 : -0.21 * grip,
-        ak ? -1.35 * grip : 0,
-        ak ? grip * 0.32 : 0.13 * grip,
-      )
+      if (fit && variant?.magContact) {
+        const target = new V(...variant.magContact)
+          .multiply(mag.scale)
+          .applyQuaternion(mag.quaternion)
+          .add(mag.position)
+        // The support palm follows the existing animated decorative part
+        // using its own contact point, instead of an unrelated common offset.
+        l.position.lerp(target, grip)
+        l.position.x -= Math.sin(grip * Math.PI) * (ak ? 3.5 : 2.2)
+        // After the part returns, the off hand settles on the annotated
+        // resting point. No reaching through the imported mesh.
+        l.position.lerp(restSupport, rack * 0.72)
+        l.rotation.set(
+          fit.leftTilt[0] + (ak ? 1.32 : -0.24) * grip * (1 - rack),
+          fit.leftTilt[1] + (ak ? -0.4 : 0) * grip * (1 - rack),
+          fit.leftTilt[2] + (ak ? 0.37 : 0.2) * grip * (1 - rack),
+        )
+      } else {
+        const target = new V(...(ak ? [0, -8, -1.6] : [0, -8.7, 1.2]))
+          .applyQuaternion(mag.quaternion)
+          .add(mag.position)
+        l.position.lerp(target, grip)
+        l.position.x -= Math.sin(grip * Math.PI) * (ak ? 9 : 5)
+        l.position.lerp(
+          new V(
+            ak ? 5 : 0,
+            ak ? 3 : 1.4,
+            (ak ? -14 : 0) + (bolt?.position.z ?? 0),
+          ),
+          rack,
+        )
+        l.position.y += Math.sin(Math.PI * rack) * 12
+        l.rotation.set(
+          ak ? pull * 0.61 : -0.21 * grip,
+          ak ? -1.35 * grip : 0,
+          ak ? grip * 0.32 : 0.13 * grip,
+        )
+      }
     } else if (load && variant) {
       // Generic animation for models without a detachable arcade token.
-      l.position.x -= 2.4 * Math.sin(Math.PI * t)
-      l.position.y -= 2.1 * Math.sin(Math.PI * t)
-      l.position.z += 4.5 * Math.sin(2 * Math.PI * t)
+      l.position.x -= (fit ? 1.25 : 2.4) * Math.sin(Math.PI * t)
+      l.position.y -= (fit ? 0.65 : 2.1) * Math.sin(Math.PI * t)
+      l.position.z += (fit ? 1.8 : 4.5) * Math.sin(2 * Math.PI * t)
     } else if (!ak) {
       const loose = Math.max(check, draw)
-      l.position.addScaledVector(new V(-13, -23, 10), loose)
+      l.position.addScaledVector(
+        new V(...(fit ? [-10, -18, 8] : [-13, -23, 10])),
+        loose,
+      )
       l.rotation.z = loose * 0.64
     }
     for (const [j, h] of [l, r].entries()) {
       const handAnchor =
         j === 0 && !mirrored ? anchors.support : anchors.trigger
       const wrist = new V()
-        .set(
-          j === 0 && mirrored ? -handAnchor[0] : handAnchor[0],
-          handAnchor[1],
-          handAnchor[2],
-        )
+        .fromArray(handAnchor)
+        .multiply(h.scale)
         .applyQuaternion(h.quaternion)
         .add(h.position)
       const arm = this.arms[j]
       arm.position.copy(wrist)
       const elbow = toRig(new V(...viewElbows[mirrored && !j ? 2 : i][j]))
       const dir = elbow.sub(wrist)
+      arm.scale.x = clamp(Math.abs(h.scale.x), 0.87, 1.07)
+      arm.scale.z = clamp(Math.abs(h.scale.z), 0.9, 1.08)
       arm.scale.y = clamp(dir.length() / 32, 0.82, 1.65)
       // A stable camera-relative lateral axis avoids a sudden roll of the
       // cuff near vertical poses. Both forearms still start exactly at wrist.
@@ -781,7 +874,11 @@ export class View {
       for (let f = 0; f < 4; f++) {
         const joint = h.getObjectByName('digit' + f + '1')!
         joint.rotation.y =
-          j === 0 ? -0.44 * Math.sin(grip * Math.PI) : f === 0 ? k * 0.28 : 0
+          j === 0 && !dual
+            ? -0.44 * Math.sin(grip * Math.PI)
+            : f === 0
+              ? k * 0.28
+              : (fit?.fingerCurl ?? 0)
         joint.rotation.x =
           blade && !j
             ? -0.24 * slash + 0.065 * Math.sin(time * 2.1 + f * 0.7)
@@ -789,7 +886,12 @@ export class View {
       }
     }
     this.flash.position.set(0, ak ? 0 : 0.66, ak ? -65 : w.silencer ? -33 : -18)
-    if (variant) this.flash.position.fromArray(variant.muzzle)
+    if (variant)
+      this.flash.position.fromArray(
+        !w.silencer && variant.muzzleUncovered
+          ? variant.muzzleUncovered
+          : variant.muzzle,
+      )
     if (dual && w.lastHand === 'left')
       this.flash.position.add(variant!.twin!.position)
     this.flare.position.copy(this.flash.position)

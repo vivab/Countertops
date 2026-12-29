@@ -67,6 +67,8 @@ for (const [a, b] of QASR_NAV_EDGES) {
   links.get(b)?.push(a);
 }
 const sidesteps = [0, 0.42, -0.42, 0.88, -0.88, 1.25, -1.25] as const;
+const footClear = (x: number, z: number, y: number) =>
+  qasrPointClear(x, z, y, 0.105, 0.35);
 const dist = (a: QasrPoint, b: QasrPoint) => Math.hypot(a.x - b.x, a.z - b.z);
 const hash = (s: string) => {
   let n = 2166136261;
@@ -161,6 +163,7 @@ export class QasrBot {
   think = 0;
   cooldown = 0;
   tagSerial = 0;
+  visualRecoil = 0;
   flashLeft = 0;
   hasKit = false;
   flash(seconds: number) {
@@ -218,6 +221,8 @@ export class QasrBot {
     this.think = 0.05 + this.slot * 0.035;
     this.cooldown = 0.55 + hash(this.id + ":" + round) * 0.55;
     this.tagSerial = 0;
+    this.visualRecoil = 0;
+    this.actor.resetLocomotion((this.slot % 2) as 0 | 1);
     this.flashLeft = 0;
     this.hasKit = this.team === 0 && this.slot === (round % 4) + 1;
     this.target = null;
@@ -766,7 +771,8 @@ export class QasrBots {
       Math.sin(angle - bot.actor.model.rotation.y),
       Math.cos(angle - bot.actor.model.rotation.y),
     );
-    bot.actor.model.rotation.y += delta * (1 - Math.exp(-dt * bot.style.turn));
+    const turn = delta * (1 - Math.exp(-dt * bot.style.turn));
+    bot.actor.model.rotation.y += clamp(turn, -6.8 * dt, 6.8 * dt);
   }
   // Virtual game tags: an abstract line-of-sight/cooldown rule, not ballistics.
   private tag(bot: QasrBot, player: QasrBotPlayer, active: boolean) {
@@ -785,6 +791,7 @@ export class QasrBots {
       bot.target = null;
       return;
     }
+    bot.visualRecoil = 1;
     bot.cooldown = 0.78 + hash(bot.id + ":" + ++bot.tagSerial) * 0.66;
     const amount = 11;
     if (target === "player") player.onTag(amount, bot);
@@ -868,6 +875,7 @@ export class QasrBots {
         continue;
       }
       bot.actor.hurt *= Math.exp(-dt * 8);
+      bot.visualRecoil *= Math.exp(-dt * 18);
       bot.cooldown = Math.max(0, bot.cooldown - dt);
       bot.think -= dt;
       bot.flashLeft = Math.max(0, bot.flashLeft - dt);
@@ -893,7 +901,7 @@ export class QasrBots {
       bot.duck +=
         ((bot.boostReady
           ? 0.85
-          : !moved && bot.slot % 3 === 0 && active
+          : bot.gait < 0.07 && bot.slot % 3 === 0 && active
             ? 0.32
             : 0) -
           bot.duck) *
@@ -905,7 +913,15 @@ export class QasrBots {
           bot.detailsVisible = detail;
         }
       }
-      bot.actor.pose(bot.animation, bot.gait, bot.phase, bot.duck, 0);
+      bot.actor.locomote(
+        bot.animation,
+        dt,
+        bot.duck,
+        !!bot.target,
+        bot.visualRecoil,
+        qasrFloorAt,
+        footClear,
+      );
     }
   }
 }

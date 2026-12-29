@@ -361,20 +361,29 @@ export class QasrUI {
     el('home-training').onclick = () => choose('training')
     el('home-ct').onclick = () => team(0)
     el('home-t').onclick = () => team(1)
+    const modePicker = el('home-mode-picker') as HTMLDialogElement
+    const closePicker = () => {
+      if (modePicker.open) modePicker.close()
+    }
     el('home-play').onclick = () => {
+      if (this.home.hidden || modePicker.open || menu.open) return
+      this.options.control.clear()
+      this.renderHome()
+      modePicker.showModal()
+    }
+    el('home-confirm-play').onclick = () => {
+      if (!modePicker.open || this.home.hidden) return
+      closePicker()
       this.startRequested = { mode: this.homeMode, team: this.homeTeam }
       this.options.control.clear()
     }
+    el('home-mode-back').onclick = el('home-mode-close').onclick = closePicker
+    modePicker.addEventListener('close', () => {
+      this.options.control.clear()
+      if (!this.home.hidden && !this.startRequested)
+        el('home-play').focus({ preventScroll: true })
+    })
     el('home-options').onclick = () => el('options').click()
-    el('home-nav-play').onclick = () => {
-      hide(el('home-guide-panel'), true)
-      el('home-guide').setAttribute('aria-expanded', 'false')
-    }
-    el('home-guide').onclick = () => {
-      const panel = el('home-guide-panel')
-      hide(panel, !panel.hidden)
-      el('home-guide').setAttribute('aria-expanded', String(!panel.hidden))
-    }
     el('home-return').onclick = () => {
       this.homeRequested = true
       if (menu.open) menu.close()

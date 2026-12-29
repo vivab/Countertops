@@ -119,6 +119,47 @@ const materials = [
     envMapIntensity: 1.16,
   }),
 ]
+// Keep downloaded artist colors and topology; the shared finish tile is
+// used solely on files whose source had no image textures.
+export function applyDownloadedPropFinish(node: T.Object3D, knife = false) {
+  if (
+    !(node instanceof T.Mesh) ||
+    Array.isArray(node.material) ||
+    !(node.material instanceof T.MeshStandardMaterial)
+  )
+    return
+  const m = node.material
+  if (m.map) return
+  const imported = m.name.match(/^downloaded-finish-([012])$/)
+  if (!imported) return
+  const layer = materials[Number(imported[1])]
+  m.map = layer.map
+  m.normalMap = layer.normalMap
+  m.roughnessMap = layer.roughnessMap
+  m.normalScale.copy(layer.normalScale).multiplyScalar(0.82)
+  const isMetal = imported[1] === '1'
+  // Compress only bright vertex tints: screws/edges and steel should look
+  // like worn gray, not bright white dots under desert environment lighting.
+  const source = node.geometry.getAttribute('color')
+  if (source) {
+    const limit = knife && isMetal ? 0.19 : isMetal ? 0.28 : 0.34
+    const values = new Float32Array(source.count * 3)
+    for (let i = 0; i < source.count; i++) {
+      const r = source.getX(i),
+        g = source.getY(i),
+        b = source.getZ(i)
+      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+      const factor = lum > limit ? limit / Math.max(1e-6, lum) : 1
+      values.set([r * factor, g * factor, b * factor], i * 3)
+    }
+    node.geometry.setAttribute('color', new T.BufferAttribute(values, 3))
+  }
+  m.roughness = isMetal ? (knife ? 0.64 : 0.6) : Math.max(m.roughness, 0.78)
+  m.metalness = isMetal ? 0.48 : Math.min(m.metalness, 0.2)
+  m.envMapIntensity = isMetal ? 0.52 : 0.64
+  m.needsUpdate = true
+}
+
 type Section = [number, number, number, number]
 // Batch by finish rather than painted panel: at most three calls per rigid mesh.
 export class Sculpt {

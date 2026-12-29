@@ -79,9 +79,12 @@ const read = (s) => $(s).innerText()
 const home = async (mode, team) => {
   await page.goto(base.href)
   await ready()
+  assert.equal(await $('#home-mode-picker').isVisible(), false)
+  await tap('#home-play')
+  await $('#home-mode-picker').waitFor({ state: 'visible' })
   await tap('#home-' + mode)
   await tap('#home-' + team)
-  await tap('#home-play')
+  await tap('#home-confirm-play')
   await tick().catch(() => {})
   await page.waitForURL(
     (u) =>
