@@ -1,43 +1,27 @@
 import R from '@dimforge/rapier3d-compat'
+import {
+  DEFAULT_LOADOUT,
+  weaponAllowed,
+  weaponById,
+  weaponForTeamKnife,
+  type WeaponDef,
+} from './weapon-catalog'
 export const step = 1 / 60
 export const clamp = (n: number, min = 0, max = 1) =>
   Math.max(min, Math.min(max, n))
-export const guns = [
-  {
-    name: 'АК-47',
-    speed: 5,
-    capacity: 30,
-    reserve: 90,
-    damage: 36,
-    reload: 2.5,
-    interval: 0.1,
-  },
-  {
-    name: 'USP',
-    speed: 5.7,
-    capacity: 12,
-    reserve: 24,
-    damage: 34,
-    reload: 1.75,
-    interval: 0.25,
-  },
-  {
-    name: 'НОЖ',
-    speed: 6,
-    capacity: 0,
-    reserve: 0,
-    damage: 45,
-    reload: 0,
-    interval: 0.39,
-  },
-]
+// Compatibility: indices 0/1/2 mean primary, sidearm and team knife.
+export const guns = DEFAULT_LOADOUT
 const pattern = [
   0, -1, 1, 2, -1, -2, -3, -3, -2, 1, 3, 4, 5, 4, 4, 3, 1, -2, -4, -5, -5, -4,
   -3, -2, 1, 3, 4, 4, 2, -1,
 ]
 export class Arsenal {
   slot = 0
+  // The slot count never grows: buying a new weapon replaces the occupant
+  // of its slot, not the keyboard/mobile bindings for that slot.
+  loadout: [WeaponDef, WeaponDef, WeaponDef] = [...DEFAULT_LOADOUT]
   private nextCut = 0
+  lastHand: 'left' | 'right' = 'right'
   silencer = true
   cooldown = 0
   heat = 0
@@ -50,7 +34,7 @@ export class Arsenal {
   empty = false
   strike = 0
   get gun() {
-    return guns[this.slot]
+    return this.loadout[this.slot]
   }
   get mag() {
     return this.mags[this.slot]
@@ -63,8 +47,23 @@ export class Arsenal {
     this.duration = duration
     this.elapsed = 0
   }
+  equipWeapon(id: string, team: 0 | 1): boolean {
+    const def = weaponById(id)
+    if (!def || !weaponAllowed(def, team)) return false
+    this.loadout[def.slot] = def
+    this.mags[def.slot] = { ammo: def.capacity, reserve: def.reserve }
+    this.slot = def.slot
+    this.heat = this.chain = this.cooldown = 0
+    this.empty = false
+    this.lastHand = 'right'
+    this.start('draw', 0.39)
+    return true
+  }
+  setTeamKnife(team: 0 | 1) {
+    this.loadout[2] = weaponForTeamKnife(team)
+  }
   switchTo(i: number) {
-    if (i === this.slot) return
+    if (!Number.isInteger(i) || i < 0 || i > 2 || i === this.slot) return
     this.slot = i
     this.start('draw', 0.39)
     this.heat = this.chain = 0
@@ -97,30 +96,43 @@ export class Arsenal {
   }
   spread(speed: number, duck: number, ground: boolean) {
     return (
-      (0.00065 + this.heat * 0.034 + speed * 0.004) * (1 - 0.42 * duck) +
+      (0.00065 + this.heat * 0.034 + speed * 0.004) *
+        this.gun.accuracy *
+        (1 - 0.42 * duck) +
       (ground ? 0 : 0.085)
     )
   }
   fire(heavy = false) {
     if (this.action === 'inspect') this.action = ''
     if (this.action || this.cooldown > 1e-6) return
-    const blade = this.slot === 2
+    const blade = this.gun.mode === 'melee'
+    // Heavy only modifies the game's alternate knife animation/attack.
+    heavy = blade && heavy
     if (!blade && !this.mag.ammo) {
       this.reload()
       return
     }
-    if (!blade) this.mag.ammo--
+    if (!blade) {
+      this.lastHand =
+        this.gun.id === 'dualies' &&
+        (this.gun.capacity - this.mag.ammo) % 2 !== 0
+          ? 'left'
+          : 'right'
+      this.mag.ammo--
+    }
     this.cooldown = heavy ? 0.85 : this.gun.interval
     const n = this.chain++ % 30
     this.since = 0
-    this.heat = clamp(this.heat + (blade ? 0 : this.slot ? 0.11 : 0.14))
+    this.heat = clamp(this.heat + this.gun.heat)
     if (blade) {
       this.strike = heavy ? 2 : this.nextCut++ % 2
       this.start('slash', this.cooldown)
     }
     return {
       damage: heavy ? 95 : this.gun.damage,
-      reach: blade ? (heavy ? 1.65 : 2) : 100,
+      reach: heavy ? 1.65 : this.gun.reach,
+      pellets: this.gun.pellets,
+      pelletSpread: this.gun.pelletSpread,
       pitch: blade ? 0 : this.slot ? 0.009 : n < 7 ? 0.023 : 0.012,
       yaw: blade ? 0 : this.slot ? 0.001 : pattern[n] * 0.004,
     }
@@ -163,6 +175,7 @@ export class Player {
     speed: number,
     duck: boolean,
     jump: boolean,
+    boost = false,
   ) {
     const d = clamp(this.duck + (duck ? 1 : -1) * step * 6),
       p = this.body.translation()
@@ -190,7 +203,9 @@ export class Player {
       k = this.ground ? step * 13 : step * 1.65
     this.vx += ((x * c + z * s) * scale - this.vx) * k
     this.vz += ((z * c - x * s) * scale - this.vz) * k
-    if (jump && this.ground) this.vy = 4.95
+    // The caller authorizes this arcade boost only on a designated map
+    // pad with a living ally. Midair presses never grant another impulse.
+    if (jump && this.ground) this.vy = boost ? 6.6 : 4.95
     if (this.ground && this.vy <= 0) this.vy = -0.001
     else this.vy -= 9.81 * step
     this.controller.computeColliderMovement(

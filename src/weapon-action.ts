@@ -9,5 +9,5 @@ export function canReload(w: Arsenal) {
 export function requestWeaponAction(w: Arsenal, preferReload = true) {
   if (w.action) return
   if (preferReload && canReload(w)) w.reload()
-  else w.start('inspect', [2.5, 1.95, 1.58][w.slot])
+  else w.start('inspect', w.gun.inspect)
 }

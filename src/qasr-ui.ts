@@ -1,8 +1,12 @@
 import { el, menu, type Controls } from './input'
+import { RadarMemory } from './radar'
+import { ArmoryPanel } from './armory-ui'
+import { UTILITY_DEFS, utilityById, type UtilityId } from './utility-catalog'
+import { QASR_OUTLINE } from './qasr-layout'
 
-export type QasrMode = 'training' | 'match'
+export type QasrMode = 'training' | 'match' | 'tdm'
 export type QasrTeam = 0 | 1
-export type QasrBuy = 'rifle' | 'armor' | 'ammo'
+export type QasrBuy = string
 export type QasrHudState = {
   mode: QasrMode
   team: QasrTeam
@@ -14,8 +18,21 @@ export type QasrHudState = {
   money: number
   buyAvailable: boolean
   ownedRifle: boolean
+  ownedItems?: readonly string[]
+  utilityInventory?: Readonly<Partial<Record<string, number>>>
+  hasBomb?: boolean
+  droppedBomb?: { x: number; z: number } | null
+  hasKit?: boolean
+  helmet?: number | boolean
+  vest?: number | boolean
+  boostAvailable?: boolean
+  boostLabel?: string
   ownedArmor?: boolean
   boughtAmmo?: boolean
+  frags?: number
+  deaths?: number
+  respawnIn?: number | null
+  scoreLimit?: number
   canInteract: boolean
   interaction: { kind: 'plant' | 'defuse'; progress: number } | null
   objective: { site: 'a' | 'b'; x: number; z: number } | null
@@ -23,6 +40,7 @@ export type QasrHudState = {
   player: { x: number; z: number; yaw: number; alive: boolean }
   bots: readonly {
     id: string | number
+    visible?: boolean
     x: number
     z: number
     team: QasrTeam
@@ -61,7 +79,6 @@ const selected = (button: HTMLElement, value: boolean) => {
   button.classList.toggle('selected', value)
   button.setAttribute('aria-pressed', String(value))
 }
-const costs: Record<QasrBuy, number> = { rifle: 1000, armor: 400, ammo: 200 }
 const phaseNames: Record<QasrHudState['phase'], string> = {
   buy: 'ПОДГОТОВКА',
   live: 'РАУНД',
@@ -79,6 +96,7 @@ class MiniMap {
   private xOffset: number
   private zOffset: number
   private bounds: Bounds
+  private memory = new RadarMemory()
   private lastDraw = -Infinity
   private lastTag = ''
   constructor(
@@ -100,13 +118,22 @@ class MiniMap {
     if (!ctx) return
     ctx.fillStyle = '#172831'
     ctx.fillRect(0, 0, canvas.width, canvas.height)
+    const outline = () => {
+      ctx.beginPath()
+      for (let i = 0; i < QASR_OUTLINE.length; i++) {
+        const p = QASR_OUTLINE[i],
+          x = this.x(p.x),
+          y = this.z(p.z)
+        if (!i) ctx.moveTo(x, y)
+        else ctx.lineTo(x, y)
+      }
+      ctx.closePath()
+    }
+    ctx.save()
+    outline()
     ctx.fillStyle = '#776c4f'
-    ctx.fillRect(
-      this.x(bounds.minX),
-      this.z(bounds.minZ),
-      width * this.scale,
-      depth * this.scale,
-    )
+    ctx.fill()
+    ctx.clip()
     const footprint = ({ x, z, w, d }: Footprint, fill: string) => {
       ctx.fillStyle = fill
       ctx.fillRect(
@@ -126,14 +153,11 @@ class MiniMap {
           : '#263943',
       )
     }
+    ctx.restore()
+    outline()
     ctx.strokeStyle = '#e9d39c80'
     ctx.lineWidth = 1.5
-    ctx.strokeRect(
-      this.x(bounds.minX),
-      this.z(bounds.minZ),
-      width * this.scale,
-      depth * this.scale,
-    )
+    ctx.stroke()
     ctx.font = 'bold 18px Arial'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
@@ -174,7 +198,18 @@ class MiniMap {
       .getContext('2d')
       ?.drawImage(this.base, 0, 0, canvas.width, canvas.height)
   }
+  reset() {
+    this.memory.reset()
+    this.lastDraw = -Infinity
+  }
   render(state: QasrHudState) {
+    // Capture sightings even on frames when the canvas drawing is throttled.
+    const marks = this.memory.observe(
+      state.round,
+      state.team,
+      state.player.alive,
+      state.bots,
+    )
     const tag = `${state.phase}:${state.round}:${state.player.alive}:${state.objective?.site ?? ''}:${state.alive.join(',')}`
     const now = performance.now()
     if (tag === this.lastTag && now - this.lastDraw < 100) return
@@ -187,16 +222,36 @@ class MiniMap {
       clamp(this.x(x), 6, this.canvas.width - 6),
       clamp(this.z(z), 6, this.canvas.height - 6),
     ]
-    for (const bot of state.bots) {
-      if (!bot.alive || !Number.isFinite(bot.x + bot.z)) continue
-      const [x, y] = xy(bot.x, bot.z)
+    for (const mark of marks) {
+      const [x, y] = xy(mark.x, mark.z)
       ctx.beginPath()
-      ctx.arc(x, y, 3.8, 0, Math.PI * 2)
-      ctx.fillStyle = bot.team === state.team ? '#6fdcf2' : '#f39272'
-      ctx.fill()
-      ctx.strokeStyle = '#112029'
-      ctx.lineWidth = 1.2
-      ctx.stroke()
+      ctx.arc(x, y, mark.kind === 'ally' ? 3.8 : 5.2, 0, Math.PI * 2)
+      if (mark.kind === 'last') {
+        // Ring only: its center shows the actual static map underneath.
+        ctx.strokeStyle = '#ff5a63'
+        ctx.lineWidth = 2.3
+        ctx.stroke()
+      } else {
+        ctx.fillStyle = mark.kind === 'ally' ? '#6fdcf2' : '#ff4855'
+        ctx.fill()
+        ctx.strokeStyle = '#112029'
+        ctx.lineWidth = 1.2
+        ctx.stroke()
+      }
+    }
+    if (
+      state.team === 1 &&
+      state.droppedBomb &&
+      Number.isFinite(state.droppedBomb.x + state.droppedBomb.z)
+    ) {
+      const [x, y] = xy(state.droppedBomb.x, state.droppedBomb.z)
+      ctx.save()
+      ctx.translate(x, y)
+      ctx.rotate(Math.PI / 4)
+      ctx.strokeStyle = '#ffdf86'
+      ctx.lineWidth = 2
+      ctx.strokeRect(-4, -4, 8, 8)
+      ctx.restore()
     }
     if (
       state.objective &&
@@ -237,6 +292,14 @@ export class QasrUI {
   private home = el('qasr-home')
   private shop = el('qasr-buy') as HTMLDialogElement
   private map: MiniMap
+  private panel: ArmoryPanel
+  private freeBuy = el('free-armory') as HTMLButtonElement
+  private utilitySelected: UtilityId | null = null
+  private utilityRequested: UtilityId | null = null
+  private utilityOptions: UtilityId[] = []
+  private beltKey = ''
+  private utilityBelt = el('utility-belt')
+  private bombSlot = el('bomb-slot') as HTMLButtonElement
   private matchOnly = Array.from(
     document.querySelectorAll<HTMLElement>('.qasr-match-only'),
   )
@@ -263,17 +326,25 @@ export class QasrUI {
     document.body.classList.toggle('qasr-home', options.startOnHome)
     document.body.classList.toggle(
       'qasr-match',
-      options.mode === 'match' && !options.startOnHome,
+      options.mode !== 'training' && !options.startOnHome,
     )
     this.matchOnly.forEach((node) =>
-      hide(node, options.startOnHome || options.mode !== 'match'),
+      hide(
+        node,
+        options.startOnHome ||
+          options.mode === 'training' ||
+          (options.mode === 'tdm' &&
+            node.classList.contains('qasr-objective-only')),
+      ),
     )
     hide(this.actionButton, true)
     this.buyButton.disabled = true
     ;(el('team') as HTMLSelectElement).disabled =
-      !options.startOnHome && options.mode === 'match'
+      !options.startOnHome && options.mode !== 'training'
     el('reset').textContent =
-      options.mode === 'match' ? 'Начать матч заново' : 'Восстановить полигон'
+      options.mode !== 'training'
+        ? 'Начать матч заново'
+        : 'Восстановить полигон'
     const choose = (mode: QasrMode) => {
       this.homeMode = mode
       this.renderHome()
@@ -286,6 +357,7 @@ export class QasrUI {
       this.renderHome()
     }
     el('home-match').onclick = () => choose('match')
+    el('home-tdm').onclick = () => choose('tdm')
     el('home-training').onclick = () => choose('training')
     el('home-ct').onclick = () => team(0)
     el('home-t').onclick = () => team(1)
@@ -320,42 +392,68 @@ export class QasrUI {
       }
       this.syncPause()
     })
-    this.buyButton.onclick = () => this.openBuy()
+    this.panel = new ArmoryPanel((id) => {
+      if (!this.armoryAvailable()) return
+      this.buyRequested = id
+      this.shop.close()
+      this.syncPause()
+    })
+    this.buyButton.onclick = this.freeBuy.onclick = () => this.openBuy()
     el('buy-close').onclick = () => this.shop.close()
-    for (const key of Object.keys(costs) as QasrBuy[]) {
-      el('buy-' + key).onclick = () => {
-        const button = el('buy-' + key) as HTMLButtonElement
-        if (!this.matchState?.buyAvailable || button.disabled) return
-        this.buyRequested = key
-        this.shop.close()
-        this.syncPause()
-      }
+    el('utility-select').onclick = () => {
+      if (this.paused || this.utilityBelt.hidden) return
+      const list = el('utility-list')
+      hide(list, !list.hidden)
+      el('utility-select').setAttribute('aria-expanded', String(!list.hidden))
     }
+    el('utility-throw').onclick = () => this.queueUtility()
     this.shop.addEventListener('close', () => this.syncPause())
     this.shop.addEventListener('cancel', () => this.clearAction())
-    this.actionButton.onpointerdown = (event) => {
+    const startAction = (event: PointerEvent) => {
       if (this.paused || this.actionButton.hidden || event.button > 0) return
       event.preventDefault()
       this.actionPointer.add(event.pointerId)
       this.actionRequested = true
-      this.actionButton.setPointerCapture(event.pointerId)
+      ;(event.currentTarget as HTMLButtonElement).setPointerCapture(
+        event.pointerId,
+      )
       this.actionButton.classList.add('active')
     }
     const release = (event: PointerEvent) => {
       this.actionPointer.delete(event.pointerId)
       this.actionButton.classList.toggle('active', this.actionHeld)
     }
-    this.actionButton.onpointerup =
-      this.actionButton.onpointercancel =
-      this.actionButton.onlostpointercapture =
-        release
+    for (const button of [this.actionButton, this.bombSlot]) {
+      button.onpointerdown = startAction
+      button.onpointerup =
+        button.onpointercancel =
+        button.onlostpointercapture =
+          release
+    }
     window.addEventListener(
       'keydown',
       (event) => {
         if (event.repeat || this.paused) return
-        if (event.code === 'KeyB' && this.matchState?.buyAvailable) {
+        if (event.code === 'KeyB' && this.armoryAvailable()) {
           event.preventDefault()
           this.openBuy()
+        }
+        if (event.code === 'KeyG' && !this.utilityBelt.hidden) {
+          event.preventDefault()
+          this.queueUtility()
+        }
+        if (
+          event.code === 'Digit4' &&
+          !this.utilityBelt.hidden &&
+          this.utilityOptions.length
+        ) {
+          event.preventDefault()
+          const index = this.utilitySelected
+            ? this.utilityOptions.indexOf(this.utilitySelected)
+            : -1
+          this.setUtility(
+            this.utilityOptions[(index + 1) % this.utilityOptions.length],
+          )
         }
         if (event.code === 'KeyE' && !this.actionButton.hidden) {
           event.preventDefault()
@@ -410,7 +508,83 @@ export class QasrUI {
     this.actionRequested = false
     return value
   }
+  resetRadar() {
+    this.map.reset()
+  }
+  takeUtility() {
+    const id = this.utilityRequested
+    this.utilityRequested = null
+    return id
+  }
+  private queueUtility() {
+    const s = this.matchState,
+      id = this.utilitySelected
+    if (
+      !id ||
+      !s ||
+      this.paused ||
+      this.utilityBelt.hidden ||
+      (el('utility-throw') as HTMLButtonElement).disabled ||
+      !(s.utilityInventory?.[id] ?? 0)
+    )
+      return
+    this.utilityRequested = id
+    this.closeUtilityList()
+  }
+  private closeUtilityList() {
+    if (!el('utility-list').hidden) {
+      hide(el('utility-list'), true)
+      el('utility-select').setAttribute('aria-expanded', 'false')
+    }
+  }
+  private setUtility(id: UtilityId) {
+    this.utilitySelected = id
+    this.closeUtilityList()
+    text(el('utility-name'), (utilityById(id)?.name ?? id) + ' ▾')
+    for (const b of el('utility-list').querySelectorAll('button'))
+      b.setAttribute('aria-pressed', String(b.dataset.utility === id))
+  }
+  private refreshBelt(s: QasrHudState) {
+    const ids = UTILITY_DEFS.filter(
+      (d) => (s.utilityInventory?.[d.id] ?? 0) > 0,
+    )
+    const active =
+      this.home.hidden &&
+      s.player.alive &&
+      !['round-end', 'match-end'].includes(s.phase)
+    hide(this.utilityBelt, !active || !ids.length)
+    const enabled = active && (s.phase === 'live' || s.phase === 'planted')
+    ;(el('utility-throw') as HTMLButtonElement).disabled = !enabled
+    const key = ids
+      .map((d) => d.id + ':' + s.utilityInventory?.[d.id])
+      .join('|')
+    if (key !== this.beltKey) {
+      this.beltKey = key
+      this.utilityOptions = ids.map((d) => d.id)
+      el('utility-list').replaceChildren(
+        ...ids.map((d) => {
+          const b = document.createElement('button')
+          b.type = 'button'
+          b.dataset.utility = d.id
+          b.textContent = d.name + ' ×' + s.utilityInventory![d.id]
+          b.onclick = () => this.setUtility(d.id)
+          return b
+        }),
+      )
+      if (ids.length)
+        this.setUtility(
+          this.utilitySelected &&
+            this.utilityOptions.includes(this.utilitySelected)
+            ? this.utilitySelected
+            : ids[0].id,
+        )
+      else this.utilitySelected = null
+    }
+    if (!active || !ids.length) this.closeUtilityList()
+  }
   private clearAction() {
+    this.utilityRequested = null
+    this.closeUtilityList()
     this.actionPointer.clear()
     this.actionKey = false
     this.actionRequested = false
@@ -429,6 +603,7 @@ export class QasrUI {
   }
   private renderHome() {
     selected(el('home-match'), this.homeMode === 'match')
+    selected(el('home-tdm'), this.homeMode === 'tdm')
     selected(el('home-training'), this.homeMode === 'training')
     selected(el('home-ct'), this.homeTeam === 0)
     selected(el('home-t'), this.homeTeam === 1)
@@ -438,8 +613,21 @@ export class QasrUI {
     )
     text(
       el('home-mode-name'),
-      this.homeMode === 'match' ? '5 VS 5' : 'TRAINING',
+      this.homeMode === 'match'
+        ? '5 VS 5'
+        : this.homeMode === 'tdm'
+          ? 'TEAM DEATHMATCH'
+          : 'TRAINING',
     )
+    text(
+      el('home-mode-description'),
+      this.homeMode === 'tdm'
+        ? 'Командная арена: 30 очков или 5 минут. Возрождение через 3 секунды.'
+        : this.homeMode === 'training'
+          ? 'Свободный полигон без таймера и ограничений.'
+          : 'Песчаная крепость. Побеждает команда, выигравшая 5 раундов.',
+    )
+    this.home.dataset.mode = this.homeMode
     this.home.dataset.team = String(this.homeTeam)
     if (!this.options.startOnHome || this.portraitTeam === this.homeTeam) return
     this.portraitTeam = this.homeTeam
@@ -448,7 +636,7 @@ export class QasrUI {
     const base = new URL(import.meta.env.BASE_URL, document.baseURI)
     this.home.style.setProperty(
       '--qasr-poster-image',
-      `url("${new URL('qasr-poster.webp', base).href}")`,
+      `url("${new URL('qasr-poster.webp?v=060', base).href}")`,
     )
     const source = new URL(
       `qasr-${this.homeTeam === 0 ? 'ct' : 't'}.webp`,
@@ -467,15 +655,42 @@ export class QasrUI {
     }
     portrait.src = source
   }
+  private armoryAvailable() {
+    const s = this.matchState
+    if (!this.home.hidden || !s || !s.player.alive) return false
+    return s.mode === 'match' ? s.buyAvailable : s.phase === 'live'
+  }
   private openBuy() {
-    if (!this.matchState?.buyAvailable || this.paused) return
-    this.shop.showModal()
+    if (!this.armoryAvailable() || !this.matchState || this.paused) return
+    this.panel.open(this.matchState)
     this.syncPause()
   }
   update(state: QasrHudState) {
     this.matchState = state
     this.syncPause()
-    if (state.mode !== 'match' || !this.home.hidden) return
+    if (!this.home.hidden) return
+    const available = this.armoryAvailable()
+    if (this.shop.open) {
+      if (!available) this.shop.close()
+      else this.panel.refresh(state)
+    }
+    hide(this.freeBuy, state.mode === 'match' || !available)
+    this.refreshBelt(state)
+    const kit = !!state.hasKit
+    const gear = [
+      state.helmet ? 'Ш' : null,
+      state.vest ? 'Б' : null,
+      kit ? 'Набор' : null,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+    const gearNode = el('gear-status')
+    hide(gearNode, !gear)
+    if (gear) text(gearNode, gear)
+    const boost = el('boost-hint')
+    hide(boost, !state.boostAvailable || !state.player.alive)
+    if (state.boostAvailable) text(boost, state.boostLabel ?? 'Прыжок с опоры')
+    if (state.mode === 'training') return
     const seconds = Number.isFinite(state.time)
       ? Math.max(0, Math.ceil(state.time))
       : 0
@@ -487,27 +702,56 @@ export class QasrUI {
     text(el('t-score'), state.scores[1])
     text(el('ct-alive'), `${state.alive[0]}/5`)
     text(el('t-alive'), `${state.alive[1]}/5`)
-    text(el('round-number'), 'Раунд ' + state.round)
-    text(el('match-phase'), phaseNames[state.phase])
+    const teamBattle = state.mode === 'tdm'
+    text(
+      el('round-number'),
+      teamBattle
+        ? 'До ' + (state.scoreLimit ?? 30) + ' очков'
+        : 'Раунд ' + state.round,
+    )
+    text(
+      el('match-phase'),
+      teamBattle && state.phase === 'live'
+        ? 'КОМАНДНЫЙ БОЙ'
+        : phaseNames[state.phase],
+    )
     text(
       el('objective-label'),
-      state.objective ? '• ' + state.objective.site.toUpperCase() : '',
+      teamBattle
+        ? `• ${state.frags ?? 0}/${state.deaths ?? 0}`
+        : state.objective
+          ? '• ' + state.objective.site.toUpperCase()
+          : '',
     )
-    text(el('qasr-message'), state.message)
+    text(
+      el('qasr-message'),
+      teamBattle && !state.player.alive && state.phase !== 'match-end'
+        ? 'Возрождение через ' +
+            Math.max(0, Math.ceil(state.respawnIn ?? 0)) +
+            ' с'
+        : state.message,
+    )
     text(el('match-money'), '$' + state.money)
-    text(el('buy-money'), '$' + state.money)
     this.buyButton.disabled = !state.buyAvailable
-    for (const key of Object.keys(costs) as QasrBuy[]) {
-      ;(el('buy-' + key) as HTMLButtonElement).disabled =
-        !state.buyAvailable ||
-        state.money < costs[key] ||
-        (key === 'rifle' && state.ownedRifle) ||
-        (key === 'armor' && state.ownedArmor === true) ||
-        (key === 'ammo' && state.boughtAmmo === true)
-    }
-    if (this.shop.open && !state.buyAvailable) this.shop.close()
+    hide(
+      this.bombSlot,
+      !(
+        state.hasBomb &&
+        state.team === 1 &&
+        state.mode === 'match' &&
+        state.player.alive
+      ),
+    )
+    this.bombSlot.disabled = !state.canInteract
     hide(this.actionButton, !state.canInteract)
-    if (!state.canInteract) this.clearAction()
+    if (
+      !state.canInteract &&
+      (this.actionKey || this.actionPointer.size || this.actionRequested)
+    ) {
+      this.actionPointer.clear()
+      this.actionKey = this.actionRequested = false
+      this.actionButton.classList.remove('active')
+    }
     const kind =
       state.interaction?.kind ?? (state.team === 0 ? 'defuse' : 'plant')
     text(

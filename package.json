@@ -1,6 +1,6 @@
 {
   "name": "countertops",
-  "version": "0.4.1",
+  "version": "0.6.2",
   "description": "",
   "scripts": {
     "test": "node --import tsx --test tests/*.test.ts",
@@ -14,7 +14,14 @@
     "test:qasr-browser": "node tests/qasr-browser.mjs",
     "test:mobile-input": "node tests/mobile-input.mjs",
     "test:keyboard-input": "node tests/keyboard-input.mjs",
-    "test:qasr-pause": "node tests/qasr-pause-browser.mjs"
+    "test:qasr-pause": "node tests/qasr-pause-browser.mjs",
+    "test:profile-hub": "node tests/profile-hub-browser.mjs",
+    "test:v05-browser": "node tests/v05-browser.mjs",
+    "test:economy-browser": "node tests/economy-browser.mjs",
+    "test:identity-browser": "node tests/identity-browser.mjs",
+    "test:armory-browser": "node tests/armory-browser.mjs",
+    "test:utility-browser": "node tests/utility-browser.mjs",
+    "test:field-hud": "node tests/field-hud-browser.mjs"
   },
   "repository": {
     "type": "git",

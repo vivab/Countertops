@@ -1,4 +1,10 @@
 import { pose } from './motion'
+import {
+  DUAL_LANE,
+  makeArenaProp,
+  makeHeldProp,
+  type ArenaPropKind,
+} from './view-skins'
 import { grips, viewElbows } from './grips'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -105,8 +111,7 @@ function finish(style: 'wood' | 'dark' | 'satin' | 'matte') {
         const u = (x / 256) * Math.PI * 2
         const v = (y / 256) * Math.PI * 2
         const broad = Math.sin(u * 3 + Math.sin(v * 2)) * Math.cos(v * 3)
-        const grain =
-          14 * u + Math.sin(v * 2) * 1.7 + Math.sin(v * 3) * 0.5
+        const grain = 14 * u + Math.sin(v * 2) * 1.7 + Math.sin(v * 3) * 0.5
         const l =
           style === 'wood'
             ? 216 +
@@ -115,10 +120,7 @@ function finish(style: 'wood' | 'dark' | 'satin' | 'matte') {
               broad * 8 +
               n * 9
             : style === 'satin'
-              ? 234 +
-                5 * Math.sin(u * 49 + Math.sin(v * 2)) +
-                broad * 4 +
-                n * 8
+              ? 234 + 5 * Math.sin(u * 49 + Math.sin(v * 2)) + broad * 4 + n * 8
               : style === 'dark'
                 ? 228 + broad * 9 + n * 12
                 : 223 + broad * 5 + n * 14
@@ -128,6 +130,93 @@ function finish(style: 'wood' | 'dark' | 'satin' | 'matte') {
     }
     c.putImageData(a, 0, 0)
   }, 256)
+}
+// Materials on the held props have their own finish tiles. Actor uniforms
+// retain their previous UVs, colors and shader parameters. The tiny tiles are
+// shared for all three legacy props and for both first- and third-person clones.
+type PropFinish = 'steel' | 'polymer' | 'brushed' | 'wood'
+function propAlbedo(style: PropFinish) {
+  return texture((c) => {
+    const n = 192,
+      pixels = c.createImageData(n, n)
+    let seed = 26791 + style.length * 313
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+        const rnd = seed / 4294967296
+        const u = (x / n) * Math.PI * 2,
+          v = (y / n) * Math.PI * 2
+        const bloom = Math.sin(2 * u + Math.sin(3 * v)) * Math.cos(v * 3)
+        const mottled = Math.sin(5 * u + Math.cos(2 * v)) * Math.sin(7 * v + u)
+        const veins = 18 * u + Math.sin(v * 2) * 2.1 + Math.cos(v * 3) * 0.45
+        let level =
+          style === 'wood'
+            ? 223 +
+              13 * Math.sin(veins) +
+              7 * Math.cos(veins * 2) +
+              8 * bloom +
+              10 * (rnd - 0.5)
+            : style === 'steel'
+              ? 219 + 9 * bloom + 5 * mottled + 12 * (rnd - 0.5)
+              : style === 'brushed'
+                ? 227 +
+                  6 * Math.sin(44 * u + Math.sin(v * 2)) +
+                  6 * bloom +
+                  10 * (rnd - 0.5)
+                : 216 + 8 * bloom + 6 * mottled + 22 * (rnd - 0.5)
+        const scratch = Math.sin(v * 39 + Math.sin(u * 11) * 0.45)
+        if (style !== 'wood' && rnd > 0.94 && scratch > 0.88)
+          level += style === 'polymer' ? 9 : 18
+        const at = (y * n + x) * 4
+        pixels.data.set([level, level, level, 255], at)
+      }
+    c.putImageData(pixels, 0, 0)
+  }, 192)
+}
+// Fine normal and roughness variation without changing geometry, hitboxes,
+// animations or scene lighting. Only the held model materials use these tiles.
+function propMicro() {
+  const size = 128,
+    normal = new Uint8Array(size * size * 4),
+    rough = new Uint8Array(size * size * 4),
+    height = new Float32Array(size * size)
+  let seed = 90389
+  for (let i = 0; i < height.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    const x = i % size,
+      y = Math.floor(i / size)
+    height[i] =
+      0.22 *
+        Math.sin((x * 6 * Math.PI) / size) *
+        Math.cos((y * 10 * Math.PI) / size) +
+      0.28 * Math.sin((x * 38 * Math.PI) / size) +
+      (seed / 4294967296 - 0.5) * 0.24
+  }
+  const h = (x: number, y: number) =>
+    height[((y + size) % size) * size + ((x + size) % size)]
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const i = y * size + x,
+        dx = (h(x - 1, y) - h(x + 1, y)) * 0.24,
+        dy = (h(x, y - 1) - h(x, y + 1)) * 0.24
+      const k = 1 / Math.hypot(dx, dy, 1)
+      normal.set(
+        [128 + 127 * dx * k, 128 + 127 * dy * k, 128 + 127 * k, 255],
+        i * 4,
+      )
+      const r = Math.round(225 + height[i] * 33)
+      rough.set([r, r, r, 255], i * 4)
+    }
+  const make = (bytes: Uint8Array) => {
+    const t = new T.DataTexture(bytes, size, size)
+    t.wrapS = t.wrapT = T.RepeatWrapping
+    t.magFilter = T.LinearFilter
+    t.minFilter = T.LinearMipmapLinearFilter
+    t.generateMipmaps = true
+    t.needsUpdate = true
+    return t
+  }
+  return { normal: make(normal), rough: make(rough) }
 }
 export async function kit() {
   const root = (
@@ -209,40 +298,94 @@ export async function kit() {
     }
     if (o instanceof T.SkinnedMesh) o.frustumCulled = false
   })
-  return (name: string) =>
-    clone(root.children.find((o) => o.name === name)!)
+  // The same names occur on uniforms (e.g. oxide equipment details), so
+  // material copies are scoped strictly to the three old prop roots.
+  const steelFinish = propAlbedo('steel'),
+    polymerFinish = propAlbedo('polymer'),
+    brushedFinish = propAlbedo('brushed'),
+    woodFinish = propAlbedo('wood')
+  const micro = propMicro()
+  const weaponMaterials = new Map<
+    T.MeshStandardMaterial,
+    T.MeshStandardMaterial
+  >()
+  for (const prop of root.children.filter((node) =>
+    /^gun[012]$/.test(node.name),
+  )) {
+    prop.traverse((o) => {
+      if (
+        !(o instanceof T.Mesh) ||
+        !(o.material instanceof T.MeshStandardMaterial)
+      )
+        return
+      const original = o.material
+      let m = weaponMaterials.get(original)
+      if (!m) {
+        m = original.clone()
+        m.map = steelFinish
+        m.normalMap = micro.normal
+        m.roughnessMap = micro.rough
+        m.normalScale.setScalar(0.24)
+        switch (m.name) {
+          case 'walnut':
+            m.color.set(0x82604a)
+            m.map = woodFinish
+            m.metalness = 0
+            m.roughness = 0.69
+            m.normalScale.setScalar(0.18)
+            break
+          case 'blued':
+            m.color.set(0x373d40)
+            m.metalness = 0.69
+            m.roughness = 0.55
+            break
+          case 'oxide':
+            m.color.set(0x282c2d)
+            m.map = polymerFinish
+            m.metalness = 0.26
+            m.roughness = 0.81
+            break
+          case 'milled':
+            m.color.set(0x626568)
+            m.map = brushedFinish
+            m.metalness = 0.71
+            m.roughness = 0.49
+            break
+          case 'rubber':
+            m.color.set(0x252728)
+            m.map = polymerFinish
+            m.metalness = 0
+            m.roughness = 0.94
+            m.normalScale.setScalar(0.38)
+            break
+          case 'satin':
+            m.color.set(0x828b8f)
+            m.map = brushedFinish
+            m.metalness = 0.82
+            m.roughness = 0.55
+            m.normalScale.setScalar(0.07)
+            break
+          case 'honed':
+            m.color.set(0xa6abad)
+            m.map = brushedFinish
+            m.metalness = 0.82
+            m.roughness = 0.4
+            m.normalScale.setScalar(0.04)
+            break
+        }
+        m.needsUpdate = true
+        weaponMaterials.set(original, m)
+      }
+      o.material = m
+    })
+  }
+  return (name: string) => clone(root.children.find((o) => o.name === name)!)
 }
 export type Kit = Awaited<ReturnType<typeof kit>>
 const wave = (t: number, a: number, b: number) => {
   const s = clamp((t - a) / (b - a))
   return s * s * (3 - 2 * s)
 }
-// A small, soft studio reflection map for the cosmetic first-person pass.
-// This brightens existing surfaces without another real-time light pass or
-// changing the lighting of the map and third-person actors.
-function viewEnvironment() {
-  const canvas = document.createElement('canvas')
-  canvas.width = 256
-  canvas.height = 128
-  const c = canvas.getContext('2d')!
-  const g = c.createLinearGradient(0, 0, 0, 128)
-  g.addColorStop(0, '#d2deee')
-  g.addColorStop(0.35, '#8e9ba8')
-  g.addColorStop(0.57, '#59616b')
-  g.addColorStop(1, '#2b2521')
-  c.fillStyle = g
-  c.fillRect(0, 0, 256, 128)
-  const glow = c.createRadialGradient(65, 34, 7, 65, 34, 57)
-  glow.addColorStop(0, '#ffffff')
-  glow.addColorStop(1, '#dbebff00')
-  c.fillStyle = glow
-  c.fillRect(0, 0, 256, 128)
-  const map = new T.CanvasTexture(canvas)
-  map.colorSpace = T.SRGBColorSpace
-  map.mapping = T.EquirectangularReflectionMapping
-  return map
-}
-
 // Low-amplitude variation restores material definition on small phone screens
 // while avoiding harsh per-pixel sparkle. Each reload uses the same texture.
 function viewSurface(leather: boolean) {
@@ -255,9 +398,12 @@ function viewSurface(leather: boolean) {
         const noise = seed / 4294967296 - 0.5
         const broad =
           Math.sin(x * 0.047 + Math.sin(y * 0.04)) * Math.cos(y * 0.055)
+        const second =
+          Math.sin(x * 0.19 + Math.sin(y * 0.1) * 1.3) * Math.cos(y * 0.14)
+        const pores = noise < -0.46 ? -5 : 0
         const val = leather
-          ? 204 + broad * 9 + noise * 28
-          : 239 + broad * 7 + noise * 8
+          ? 215 + broad * 11 + second * 5 + noise * 18
+          : 239 + broad * 9 + second * 3 + noise * 12 + pores
         const i = (y * 256 + x) * 4
         a.data.set([val, val, val, 255], i)
       }
@@ -270,6 +416,28 @@ export class View {
   rig = new T.Group()
   pieces
   arms
+  private propId = ''
+  private holdingObjective = false
+  private heldUtility: Exclude<ArenaPropKind, 'objective'> | null = null
+  showObjective(holding: boolean) {
+    this.holdingObjective = holding
+  }
+  showUtility(kind: Exclude<ArenaPropKind, 'objective'> | null) {
+    this.heldUtility = kind
+  }
+  private variants = new Map<
+    string,
+    {
+      gun: T.Group
+      muzzle: [number, number, number]
+      mag?: T.Object3D
+      fresh?: T.Object3D
+      home?: T.Vector3
+      twin?: T.Object3D
+    }
+  >()
+  private activeVariant: ReturnType<View['variants']['get']>
+  private twinHand: T.Object3D | null = null
   smokePoint = new V()
   kick = 0
   lagX = 0
@@ -287,15 +455,16 @@ export class View {
   flare: T.Sprite
   constructor(make: Kit) {
     this.scene.add(this.rig)
-    this.scene.add(new T.HemisphereLight(0xe0edff, 0x76604d, 0.85))
-    const sun = new T.DirectionalLight(0xfff0df, 2.25)
-    sun.position.set(-6, 7, -2)
+    this.scene.add(new T.HemisphereLight(0xe9ecef, 0x918a7f, 0.72))
+    const sun = new T.DirectionalLight(0xfff6ea, 1.65)
+    sun.position.set(-5, 6, 0.5)
     this.scene.add(sun)
-    const rim = new T.DirectionalLight(0xb9d7ff, 1.08)
-    rim.position.set(3, 1, -4)
+    const rim = new T.DirectionalLight(0xd0dbe5, 0.55)
+    rim.position.set(4, 2.5, -4)
     this.scene.add(rim)
-    this.scene.environment = viewEnvironment()
-    this.scene.environmentIntensity = 0.58
+    // main.ts assigns its existing PMREM texture to both scenes. Do not
+    // allocate another environment or shadow pass for the close-up rig.
+    this.scene.environmentIntensity = 0.77
     this.rig.scale.setScalar(0.01)
     this.pieces = [0, 1, 2].map((i) => {
       const gun = make('gun' + i),
@@ -329,12 +498,12 @@ export class View {
           o.material = materials.get(o.material)!
           if (o.material.name === 'skin') {
             o.material.map = skinDetail
-            o.material.roughness = 0.78
-            o.material.normalScale.setScalar(0.1)
+            o.material.roughness = 0.87
+            o.material.normalScale.setScalar(0.08)
           } else if (o.material.name === 'leather') {
             o.material.map = leatherDetail
-            o.material.roughness = 0.66
-            o.material.normalScale.setScalar(0.22)
+            o.material.roughness = 0.8
+            o.material.normalScale.setScalar(0.18)
           } else if (o.material.name === 'rubber') {
             o.material.roughness = 0.84
             o.material.normalScale.setScalar(0.18)
@@ -360,13 +529,69 @@ export class View {
     this.rig.add(this.flare)
   }
   update(w: Arsenal, p: Player, time: number, team: number) {
-    const i = w.slot,
-      a = w.action,
+    const carried = this.holdingObjective ? 'objective' : this.heldUtility
+    const objective = carried === 'objective'
+    const i = carried ? 1 : w.slot,
+      a = carried ? '' : w.action,
       t = w.progress
-    for (const [j, g] of this.pieces.entries())
-      g.gun.visible = g.l.visible = g.r.visible = j === i
-    const { gun, l, r, mag, fresh, home, bolt, sil, trigger } =
-      this.pieces[i]
+    const id = carried ? 'carry-' + carried : w.gun.id
+    if (this.propId !== id) {
+      this.propId = id
+      if (this.activeVariant) this.rig.remove(this.activeVariant.gun)
+      let variant = this.variants.get(id)
+      if (!variant) {
+        const prop = carried
+          ? {
+              body: makeArenaProp(carried),
+              muzzle: [0, 0, 0] as [number, number, number],
+            }
+          : makeHeldProp(id)
+        if (carried && prop) prop.body.scale.setScalar(objective ? 55 : 44)
+        if (prop) {
+          const mag = prop.body.getObjectByName('mag')
+          const fresh = mag?.clone(),
+            home = mag?.position.clone()
+          if (fresh) {
+            fresh.visible = false
+            prop.body.add(fresh)
+          }
+          variant = {
+            gun: prop.body,
+            muzzle: prop.muzzle,
+            mag,
+            fresh,
+            home,
+            twin: prop.body.getObjectByName('twin'),
+          }
+          this.variants.set(id, variant)
+        }
+      }
+      this.activeVariant = variant
+      if (variant) this.rig.add(variant.gun)
+      if ((id === 'dualies' || objective) && !this.twinHand) {
+        this.twinHand = clone(this.pieces[1].r)
+        this.twinHand.scale.x *= -1
+        this.rig.add(this.twinHand)
+      }
+    }
+    const variant = this.activeVariant,
+      dual = id === 'dualies',
+      mirrored = dual || objective
+    for (const [j, g] of this.pieces.entries()) {
+      g.gun.visible = j === i && !variant
+      g.l.visible = j === i && !mirrored
+      g.r.visible = j === i
+    }
+    if (this.twinHand) this.twinHand.visible = mirrored
+    const base = this.pieces[i]
+    const l = mirrored ? this.twinHand! : base.l,
+      r = base.r
+    const mag = variant ? variant.mag : base.mag
+    const fresh = variant ? variant.fresh : base.fresh
+    const home = variant ? variant.home : base.home
+    const bolt = variant ? undefined : base.bolt
+    const sil = variant ? undefined : base.sil
+    const trigger = variant ? undefined : base.trigger
     const load = a === 'reload',
       ak = i === 0,
       blade = i === 2
@@ -374,12 +599,10 @@ export class View {
       ? wave(t, 0.03, ak ? 0.23 : 0.19) - wave(t, 0.71, 0.94)
       : 0
     const pull = load ? wave(t, 0.26, 0.45) - wave(t, 0.51, 0.69) : 0
-    const rack =
-      load && w.empty ? wave(t, 0.72, 0.8) - wave(t, 0.89, 0.99) : 0
+    const rack = load && w.empty ? wave(t, 0.72, 0.8) - wave(t, 0.89, 0.99) : 0
     const draw = a === 'draw' ? 1 - wave(t, 0, 0.98) : 0
     const check = a === 'inspect' ? Math.sin(Math.PI * t) ** 2 : 0
-    const slash =
-      a === 'slash' ? Math.sin(Math.PI * Math.pow(t, 0.68)) ** 2 : 0
+    const slash = a === 'slash' ? Math.sin(Math.PI * Math.pow(t, 0.68)) ** 2 : 0
 
     const dt =
       this.motionTime < 0 ? 1 / 60 : clamp(time - this.motionTime, 0, 0.1)
@@ -389,14 +612,16 @@ export class View {
       (clamp(p.speed / 5) * (p.ground ? 1 : 0.2) - this.walkBlend) * ease
     this.runBlend +=
       (clamp((p.speed / w.gun.speed - 0.74) * 4) - this.runBlend) * ease
-    this.landingBlend +=
-      (p.land - this.landingBlend) * (1 - Math.exp(-19 * dt))
+    this.landingBlend += (p.land - this.landingBlend) * (1 - Math.exp(-19 * dt))
     const bob = this.walkBlend,
       run = this.runBlend
-    const k = this.kick,
-      breath =
-        Math.sin(time * 2.1) * (i === 0 ? 0.16 : i === 1 ? 0.19 : 0.24)
-    const [x, y, z, rx, ry, rz] = pose(w)
+    const k = carried ? 0 : this.kick,
+      breath = Math.sin(time * 2.1) * (i === 0 ? 0.16 : i === 1 ? 0.19 : 0.24)
+    const [x, y, z, rx, ry, rz] = objective
+      ? [2, -9.5, -47, 0.5, -0.1, 0.02]
+      : carried
+        ? [13, -11.5, -35, 0.12, -0.16, -0.05]
+        : pose(w)
     const stride = Math.sin(p.phase)
     const pace = blade ? 1.26 : ak ? 0.62 : 0.87
     this.rig.position
@@ -439,15 +664,38 @@ export class View {
       }
     }
     const anchors = grips[i]
+    r.rotation.set(0, 0, 0)
     r.position.fromArray(anchors.right)
     l.position.fromArray(anchors.left)
     l.rotation.set(0, 0, 0)
+    if (variant && ak)
+      l.position.z = Math.max(l.position.z, variant.muzzle[2] * 0.53)
+    if (dual) {
+      const left = w.lastHand === 'left' ? k : 0
+      const lift = load ? Math.sin(Math.PI * t) : 0
+      const offX = DUAL_LANE - lift * 1.8
+      variant!.twin!.position.set(
+        offX,
+        -0.8 - lift * 1.35,
+        1 + left * 1.8 + lift * 2,
+      )
+      l.position.copy(r.position).add(variant!.twin!.position)
+    }
     const inverse = this.rig.quaternion.clone().invert()
     const toRig = (point: T.Vector3) =>
-      point
-        .addScaledVector(this.rig.position, -100)
-        .applyQuaternion(inverse)
-    if (blade) {
+      point.addScaledVector(this.rig.position, -100).applyQuaternion(inverse)
+    if (objective) {
+      // Both palms support the front corners of an abstract arena token.
+      r.position.set(13.45, -2.3, 4.7)
+      r.rotation.set(0.16, 0.88, 0.13)
+      l.position.set(-13.45, -2.3, 4.7)
+      l.rotation.set(0.16, -0.88, -0.13)
+    } else if (carried) {
+      r.position.set(1, -2.6, 0.6)
+      r.rotation.set(0.03, 0.24, 0.08)
+      l.position.set(-15, -8.2, 2.1)
+      l.rotation.set(0.28, -0.48, 0.18)
+    } else if (blade) {
       // Keep the off hand in camera space. It retreats independently on contact.
       l.position.copy(
         toRig(
@@ -468,6 +716,8 @@ export class View {
           ),
         )
         .premultiply(inverse)
+    } else if (dual) {
+      // Each mirrored palm stays with its own screen prop.
     } else if (load && mag) {
       const target = new V(...(ak ? [0, -8, -1.6] : [0, -8.7, 1.2]))
         .applyQuaternion(mag.quaternion)
@@ -475,7 +725,11 @@ export class View {
       l.position.lerp(target, grip)
       l.position.x -= Math.sin(grip * Math.PI) * (ak ? 9 : 5)
       l.position.lerp(
-        new V(ak ? 5 : 0, ak ? 3 : 1.4, (ak ? -14 : 0) + bolt!.position.z),
+        new V(
+          ak ? 5 : 0,
+          ak ? 3 : 1.4,
+          (ak ? -14 : 0) + (bolt?.position.z ?? 0),
+        ),
         rack,
       )
       l.position.y += Math.sin(Math.PI * rack) * 12
@@ -484,19 +738,30 @@ export class View {
         ak ? -1.35 * grip : 0,
         ak ? grip * 0.32 : 0.13 * grip,
       )
+    } else if (load && variant) {
+      // Generic animation for models without a detachable arcade token.
+      l.position.x -= 2.4 * Math.sin(Math.PI * t)
+      l.position.y -= 2.1 * Math.sin(Math.PI * t)
+      l.position.z += 4.5 * Math.sin(2 * Math.PI * t)
     } else if (!ak) {
       const loose = Math.max(check, draw)
       l.position.addScaledVector(new V(-13, -23, 10), loose)
       l.rotation.z = loose * 0.64
     }
     for (const [j, h] of [l, r].entries()) {
+      const handAnchor =
+        j === 0 && !mirrored ? anchors.support : anchors.trigger
       const wrist = new V()
-        .fromArray(j === 0 ? anchors.support : anchors.trigger)
+        .set(
+          j === 0 && mirrored ? -handAnchor[0] : handAnchor[0],
+          handAnchor[1],
+          handAnchor[2],
+        )
         .applyQuaternion(h.quaternion)
         .add(h.position)
       const arm = this.arms[j]
       arm.position.copy(wrist)
-      const elbow = toRig(new V(...viewElbows[i][j]))
+      const elbow = toRig(new V(...viewElbows[mirrored && !j ? 2 : i][j]))
       const dir = elbow.sub(wrist)
       arm.scale.y = clamp(dir.length() / 32, 0.82, 1.65)
       // A stable camera-relative lateral axis avoids a sudden roll of the
@@ -516,39 +781,32 @@ export class View {
       for (let f = 0; f < 4; f++) {
         const joint = h.getObjectByName('digit' + f + '1')!
         joint.rotation.y =
-          j === 0
-            ? -0.44 * Math.sin(grip * Math.PI)
-            : f === 0
-              ? k * 0.28
-              : 0
+          j === 0 ? -0.44 * Math.sin(grip * Math.PI) : f === 0 ? k * 0.28 : 0
         joint.rotation.x =
           blade && !j
             ? -0.24 * slash + 0.065 * Math.sin(time * 2.1 + f * 0.7)
             : 0
       }
     }
-    this.flash.position.set(
-      0,
-      ak ? 0 : 0.66,
-      ak ? -65 : w.silencer ? -33 : -18,
-    )
+    this.flash.position.set(0, ak ? 0 : 0.66, ak ? -65 : w.silencer ? -33 : -18)
+    if (variant) this.flash.position.fromArray(variant.muzzle)
+    if (dual && w.lastHand === 'left')
+      this.flash.position.add(variant!.twin!.position)
     this.flare.position.copy(this.flash.position)
     this.flare.visible = k > 0.63 && !blade
     this.flash.intensity = this.flare.visible ? 220 * k : 0
-    this.flare.scale.setScalar(i === 1 && w.silencer ? 5 : 21 * k)
+    this.flare.scale.setScalar(id === 'usp' && w.silencer ? 5 : 21 * k)
     this.rig.updateMatrixWorld()
-    this.smokePoint
-      .copy(this.flash.position)
-      .applyMatrix4(this.rig.matrixWorld)
+    this.smokePoint.copy(this.flash.position).applyMatrix4(this.rig.matrixWorld)
     if (this.team === team) return
     this.team = team
     this.scene.traverse((o) => {
       if (o instanceof T.Mesh) {
         const m = o.material
 
-        if (m.name === 'skin') m.color.set(team ? 0x9d694d : 0xb47e63)
+        if (m.name === 'skin') m.color.set(team ? 0x997565 : 0xaf8976)
         if (m.name === 'fabric') m.color.set(team ? 0x8e816b : 0x1e2c39)
-        if (m.name === 'leather') m.color.set(team ? 0x39352f : 0x343b43)
+        if (m.name === 'leather') m.color.set(team ? 0x38352e : 0x33363a)
       }
     })
   }
