@@ -35,7 +35,7 @@ await page.addInitScript(() => {
     ]
   }
 })
-await page.goto(process.env.URL || 'http://127.0.0.1:3000/Countertops/')
+await page.goto(process.env.URL || 'http://127.0.0.1:3000/Countertops/?mode=training')
 await page.waitForSelector('#loading', { state: 'detached', timeout: 60000 })
 async function run(n, key, file) {
   const [txt, data] = await page.evaluate(

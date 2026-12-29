@@ -139,6 +139,7 @@ function patrolTime(time: number) {
 export class Actor {
   details: T.Mesh[] = []
   model: T.Object3D
+  private nodeCache = new Map<string, T.Object3D>()
   parts: Part[] = []
   hp = 100
   hurt = 0
@@ -216,7 +217,21 @@ export class Actor {
     this.pose(0)
   }
   node(name: string) {
-    return this.model.getObjectByName(name)!
+    let n = this.nodeCache.get(name)
+    if (!n) {
+      n = this.model.getObjectByName(name)!
+      if (n) this.nodeCache.set(name, n)
+    }
+    return n!
+  }
+  dispose() {
+    for (const p of this.parts) {
+      if (p.body) this.world.removeRigidBody(p.body)
+      this.world.removeCollider(p.collider, true)
+    }
+    this.parts.length = 0
+    this.model.removeFromParent()
+    this.nodeCache.clear()
   }
   animate(time: number, moving: boolean, eye: T.Vector3, low: boolean) {
     if (this.hp <= 0) {

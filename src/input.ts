@@ -74,6 +74,16 @@ export class Controls {
   constructor(canvas: HTMLCanvasElement) {
     const pointers = new Map<number, string>()
     const points = new Map<number, PointerEvent>()
+    const blocked = () => menu.open || document.body.classList.contains('qasr-paused')
+    const clearPointers = () => {
+      this.clear()
+      pointers.clear()
+      points.clear()
+    }
+    document.addEventListener('qasr-pause', clearPointers)
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) clearPointers()
+    })
     const save = () => {
       document.body.classList.toggle('touch', field('touch').checked)
       document.body.style.setProperty(
@@ -103,22 +113,16 @@ export class Controls {
     }
     save()
     const pause = () => {
-      this.clear()
-      pointers.clear()
-      points.clear()
+      clearPointers()
       document.exitPointerLock?.()
       menu.showModal()
     }
     el('options').onclick = pause
     el('reset').onclick = () => this.pressed.add('reset')
-    window.onblur = () => {
-      this.clear()
-      pointers.clear()
-      points.clear()
-    }
+    window.addEventListener('blur', clearPointers)
     window.oncontextmenu = (e) => e.preventDefault()
     window.onkeydown = (e) => {
-      if (menu.open || e.repeat) return
+      if (blocked() || e.repeat) return
       if (e.code === 'Escape') {
         pause()
         return
@@ -188,7 +192,7 @@ export class Controls {
     }
     for (const b of [canvas, stick, ...mobile.querySelectorAll('button')]) {
       b.onpointerdown = (e) => {
-        if (menu.open) return
+        if (blocked()) return
         const mouse = e.pointerType === 'mouse' && b === canvas
         if (mouse && !document.pointerLockElement)
           canvas.requestPointerLock?.()?.catch(() => {})
@@ -199,6 +203,7 @@ export class Controls {
           : b === canvas
             ? 'look'
             : b.id
+        if (k === 'stick' && Array.from(pointers.values()).includes('stick')) return
         points.set(e.pointerId, e)
         pointers.set(e.pointerId, k)
         if (!mouse) b.setPointerCapture(e.pointerId)
@@ -210,6 +215,7 @@ export class Controls {
       }
     }
     window.onpointermove = (e) => {
+      if (blocked()) return
       const k = pointers.get(e.pointerId)
       if (k === 'stick') axis(e)
       else if (document.pointerLockElement || k === 'look' || k === 'fire') {
@@ -227,9 +233,9 @@ export class Controls {
         this.x = this.y = 0
         ;(stick.firstChild as HTMLElement).style.transform = ''
       }
-      if (k) this.held.delete(k)
       pointers.delete(e.pointerId)
       points.delete(e.pointerId)
+      if (k && !Array.from(pointers.values()).includes(k)) this.held.delete(k)
     }
   }
 }
