@@ -9,11 +9,13 @@
     <meta name="theme-color" content="#111a20" />
     <link rel="icon" href="data:," />
     <title>Countertops · QASR PASS</title>
-    <script type="module" crossorigin src="/Countertops/assets/index-DlrE5U0p.js"></script>
-    <link rel="stylesheet" crossorigin href="/Countertops/assets/index-B150wWkh.css">
+    <script type="module" crossorigin src="/Countertops/assets/index-Oq-rIuff.js"></script>
+    <link rel="stylesheet" crossorigin href="/Countertops/assets/index-CZH87y3d.css">
   </head>
   <body>
     <canvas id="game"></canvas>
+    <div id="scope-overlay" hidden aria-hidden="true"></div>
+    <div id="utility-flash" aria-hidden="true"></div>
     <div id="hud">
       <header>
         <button
@@ -58,12 +60,19 @@
           ><span id="objective-label"></span>
         </div>
       </section>
-      <div id="qasr-economy" class="qasr-match-only" hidden>
+      <div id="qasr-economy" class="qasr-match-only qasr-objective-only" hidden>
         <span id="match-money">$0</span
         ><button id="buy-button" type="button" aria-label="Открыть магазин (B)">
           Магазин
-        </button>
+        </button><button id="bomb-slot" type="button" hidden disabled aria-label="Бомба у вас. На точке удерживайте для установки">◆ Бомба</button>
       </div>
+      <button id="free-armory" type="button" hidden aria-label="Открыть бесплатный арсенал (B)">Арсенал</button>
+      <div id="utility-belt" hidden role="group" aria-label="Гранаты">
+        <button id="utility-select" type="button" aria-expanded="false" aria-controls="utility-list"><small>ГРАНАТА · 4</small><span id="utility-name"></span></button>
+        <button id="utility-throw" type="button" aria-label="Бросить выбранную гранату (G)">Бросить</button>
+        <div id="utility-list" hidden aria-label="Выбрать гранату"></div>
+      </div>
+      <span id="boost-hint" hidden></span>
       <button
         id="objective-action"
         type="button"
@@ -79,6 +88,14 @@
         hidden
         aria-live="polite"
       ></div>
+      <section id="match-reward" hidden aria-label="Награды за матч">
+        <small>НАГРАДЫ ЗА МАТЧ</small>
+        <div><b id="reward-silver" class="reward-silver">+0 S</b><b id="reward-xp" class="reward-xp">+0 XP</b></div>
+        <strong id="reward-level"></strong>
+        <span id="reward-progress"></span>
+        <div class="reward-progress-track" aria-hidden="true"><i id="reward-progress-bar"></i></div>
+        <span id="reward-crate"></span>
+      </section>
       <div id="sight"><i></i><i></i><i></i><i></i></div>
       <div id="hit"></div>
       <div id="toast"></div>
@@ -87,7 +104,7 @@
         ><b id="hp">100</b
         ><svg viewBox="0 0 24 24">
           <path d="M12 1L22 5v6q-1 8-10 12Q3 19 2 11V5z" /></svg
-        ><b id="armor">100</b>
+        ><b id="armor">100</b><span id="gear-status" hidden></span>
       </div>
       <div id="weapons"></div>
       <div id="ammo">
@@ -101,7 +118,7 @@
     <dialog id="menu">
       <form method="dialog">
         <h1>
-          COUNTERTOPS <small>0.4.1</small><button aria-label="Закрыть">×</button>
+          COUNTERTOPS <small>0.6.2</small><button aria-label="Закрыть">×</button>
         </h1>
         <label
           >Команда<select id="team">
@@ -144,7 +161,7 @@
         <label>Сенсорные кнопки<input id="touch" type="checkbox" /></label>
         <p id="guide">
           WASD · Shift — бег · Alt — шаг · C — присед · Пробел — прыжок<br />1–3
-          — оружие · R — перезарядка или осмотр · F — осмотр · ПКМ — доп.
+          — оружие · 4 — выбор гранаты · G — бросить · R — перезарядка или осмотр · F — осмотр · ПКМ — доп.
           действие
         </p>
         <p id="touch-guide">
@@ -165,12 +182,12 @@
         ><button id="home-guide" type="button" aria-expanded="false">
           Управление
         </button>
-        <div class="qasr-nav-foot">ОФЛАЙН • БЕТА</div>
+        <div class="qasr-nav-foot">0.6.2 • ОФЛАЙН</div>
       </aside>
       <section class="qasr-selection">
-        <div class="qasr-eyebrow"><i></i> ЛОКАЛЬНАЯ ИГРА</div>
+        <div class="qasr-eyebrow"><i></i> СЕЗОН 01 <span>•</span> ЛОКАЛЬНАЯ ИГРА</div>
         <h1>QASR <span>PASS</span></h1>
-        <p>Песчаная крепость. Две команды, одна цель.</p>
+        <p id="home-mode-description">Песчаная крепость. Побеждает команда, выигравшая 5 раундов.</p>
         <div class="qasr-modegrid" role="group" aria-label="Режим игры">
           <button
             id="home-match"
@@ -178,7 +195,10 @@
             class="qasr-mode selected"
             aria-pressed="true"
           >
-            <strong>Матч 5×5</strong><small>QASR PASS · Боты</small>
+            <span class="qasr-mode-tag">01 / РАУНДЫ</span><strong>Матч 5×5</strong><small>Цели A и B</small>
+          </button>
+          <button id="home-tdm" type="button" class="qasr-mode" aria-pressed="false">
+            <span class="qasr-mode-tag">02 / БЫСТРЫЙ МАТЧ</span><strong>Командный бой</strong><small>5×5 · возрождение</small>
           </button>
           <button
             id="home-training"
@@ -186,7 +206,7 @@
             class="qasr-mode"
             aria-pressed="false"
           >
-            <strong>Полигон</strong><small>Свободная тренировка</small>
+            <span class="qasr-mode-tag">03 / ТРЕНИРОВКА</span><strong>Полигон</strong><small>Свободная игра</small>
           </button>
         </div>
         <div class="qasr-side-select" role="group" aria-label="Сторона">
@@ -205,7 +225,7 @@
         </button>
         <p id="home-guide-panel" hidden>
           Телефон: левый джойстик — ходьба; свайп — обзор; кнопки справа —
-          действия. ПК: WASD, пробел, C, R, B — магазин, E — удержание цели.
+          действия. На радаре красная точка означает видимого противника, кольцо — место последней встречи. ПК: WASD, пробел, C, R, B — арсенал, E — удержание цели, 4/G — выбор и бросок гранаты.
         </p>
       </section>
       <section class="qasr-poster" aria-label="Карта и сторона">
@@ -281,22 +301,17 @@
     </main>
     <dialog id="qasr-buy" aria-labelledby="buy-title">
       <div class="qasr-buy-heading">
-        <h2 id="buy-title">Снаряжение</h2>
-        <strong id="buy-money">$0</strong
-        ><button id="buy-close" type="button" aria-label="Закрыть магазин">
-          ×
-        </button>
+        <div><small id="armory-context">QASR PASS / СНАРЯЖЕНИЕ</small><h2 id="buy-title">Арсенал</h2></div>
+        <strong id="buy-money">$0</strong><button id="buy-close" type="button" aria-label="Закрыть арсенал">×</button>
       </div>
-      <p>Покупка в начале раунда · локальный матч</p>
-      <div class="qasr-buy-items">
-        <button id="buy-rifle" data-buy="rifle" type="button">
-          <span>Основное</span><strong>Винтовка</strong><b>$1 000</b></button
-        ><button id="buy-armor" data-buy="armor" type="button">
-          <span>Защита</span><strong>Броня</strong><b>$400</b></button
-        ><button id="buy-ammo" data-buy="ammo" type="button">
-          <span>Запас</span><strong>Боезапас</strong><b>$200</b>
-        </button>
+      <div class="armory-body">
+        <nav id="armory-tabs" aria-label="Категории арсенала"></nav>
+        <section class="armory-content" aria-labelledby="armory-title">
+          <div class="armory-cap"><h3 id="armory-title"></h3><span id="armory-count"></span></div>
+          <div id="armory-grid" aria-live="polite"></div>
+        </section>
       </div>
+      <p id="armory-help"></p>
     </dialog>
     <div id="loading">COUNTERTOPS <small>Подготовка полигона…</small></div>
     <div id="rotate">Поверните телефон горизонтально</div>
