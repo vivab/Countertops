@@ -91,6 +91,13 @@ export function ak(p: Obj) {
       0.14,
       0.026,
     ).rotation.x = 0.34
+  const violet = mat('indigo', 0x604493, 0.46, 0.31)
+  const cobalt = mat('cobalt', 0x355597, 0.54, 0.35)
+  box(p, violet, -1.875, 0.48, -10, 0.086, 0.22, 6.83)
+  box(p, cobalt, -1.875, 0.48, -15, 0.085, 0.22, 3.18)
+  box(p, violet, -1.88, 2.32, -3, 0.086, 0.19, 1.82)
+  box(p, violet, -1.96, -0.54, -11, 0.14, 0.72, 3.92)
+  box(p, cobalt, -1.52, 2.95, -13.7, 0.34, 0.61, 4, 0.15).rotation.z = -0.49
   const bolt = group(p, 'bolt')
   rod(bolt, edge, 2, 2, -14, 0.38, 3, 'x')
   box(bolt, steel, 3.7, 2, -13.6, 0.64, 0.84, 2, 0.28)
@@ -239,11 +246,15 @@ export function usp(p: Obj) {
     rod(slide, gold, 0.93 * s, 2.22, 3, 0.18, 0.1)
     rod(p, steel, 1.61 * s, -1, 1.44, 0.58, 0.35, 'x')
   }
+  box(slide, edge, 0, 0.14, 3.38, 2.83, 3.55, 0.51, 0.23)
+  box(slide, black, 0, 0.14, 3.67, 1.28, 2.63, 0.24, 0.1)
+  rod(slide, steel, 0, 0.9, 3.87, 0.53, 1.12, 'x')
+  box(slide, black, 0, 0.74, 4.13, 1.14, 1.32, 0.59, 0.19).rotation.x = 0.31
   box(slide, black, 0, 2.15, -14, 0.44, 0.69, 1.05)
   box(slide, edge, 0.57, 1.97, -5.3, 1.63, 0.1, 3.35)
   rod(p, black, 0, 0.66, -15, 0.79, 4)
   const sil = group(p, 'sil', 0, 0.66, -16.55)
-  rod(sil, black, 0, 0, -8, 1.82, 16)
+  box(sil, black, 0, 0, -8, 3.54, 3.77, 16, 0.71)
   for (let i = 0; i < 13; i++)
     rod(sil, steel, 0, 0, -0.45 - i * 0.29, 1.86, 0.19)
   rod(sil, steel, 0, 0, -15.73, 1.86, 0.34)

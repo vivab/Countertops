@@ -210,7 +210,7 @@ test('USP repeats every 15 ticks, knife cuts alternate even after a pause', () =
   }
 })
 
-test('resting front sight and knife point stay clear of centre at mobile aspect ratios', async () => {
+test('weapon landmarks stay below sight and match landscape reference framing', async () => {
   const { pose } = await import('../src/motion')
   const { Euler, Vector3, PerspectiveCamera } = await import('three')
   const w = new Arsenal()
@@ -222,9 +222,10 @@ test('resting front sight and knife point stay clear of centre at mobile aspect 
       0.01,
       4,
     )
-    for (const [slot, tip] of [
-      [0, [0, 5.9, -56]],
-      [2, [0, 0.85, -26]],
+    for (const [slot, tip, referenceX, referenceY] of [
+      [0, [0, 5.9, -56], 0.604, 0.559],
+      [1, [0, 0.66, -32.55], 0.598, 0.59],
+      [2, [0, 0.85, -26], 0.484, 0.591],
     ] as const) {
       w.slot = slot
       const [x, y, z, rx, ry, rz] = pose(w)
@@ -234,7 +235,18 @@ test('resting front sight and knife point stay clear of centre at mobile aspect 
         .multiplyScalar(0.01)
         .project(camera)
       assert.ok(point.y < -0.055 && point.y > -0.36)
-      assert.ok(Math.abs(point.x) < 0.22)
+      // Compare with the uploaded 1280×588 images in normalized screen coordinates.
+      const scale = Math.tan((camera.fov * Math.PI) / 360)
+      const u =
+        0.5 +
+        (point.x * 0.5 * aspect * scale) /
+          (1280 / 588) /
+          Math.tan((57 * Math.PI) / 360)
+      const v = 0.5 - (point.y * 0.5 * scale) / Math.tan((57 * Math.PI) / 360)
+      assert.ok(
+        Math.abs(u - referenceX) < 0.025 && Math.abs(v - referenceY) < 0.025,
+        JSON.stringify({ slot, u, v }),
+      )
     }
   }
 })

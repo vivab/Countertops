@@ -94,7 +94,7 @@ export function grain(style: string) {
 export async function kit() {
   const root = (
     await new GLTFLoader().loadAsync(
-      import.meta.env.BASE_URL + 'kit.glb?v=field3',
+      import.meta.env.BASE_URL + 'kit.glb?v=holds4',
     )
   ).scene
   const metal = grain('metal'),
@@ -115,7 +115,14 @@ export async function kit() {
     if (o.userData.name) o.name = o.userData.name
     if (!(o instanceof T.Mesh)) return
     const m = o.material
-    m.map = m.name === 'walnut' ? wood : m.metalness > 0.3 ? metal : fabric
+    m.map =
+      m.name === 'skin'
+        ? null
+        : m.name === 'walnut'
+          ? wood
+          : m.metalness > 0.3
+            ? metal
+            : fabric
     m.normalMap = normal
     m.normalScale.setScalar(m.metalness > 0.3 ? 0.15 : 0.52)
     if (o instanceof T.SkinnedMesh) o.frustumCulled = false
@@ -179,6 +186,12 @@ export class View {
           if (!materials.has(o.material))
             materials.set(o.material, o.material.clone())
           o.material = materials.get(o.material)!
+          if (o.material.name === 'walnut') {
+            o.material.color.set(0x252731)
+            o.material.metalness = 0.29
+            o.material.roughness = 0.44
+            o.material.map = null
+          }
         }
       })
     this.rig.add(...this.arms, this.flash)
@@ -276,18 +289,18 @@ export class View {
       l.position.copy(
         toRig(
           new V(
-            -19.8 - stride * bob - 5 * slash,
-            -13.5 + breath - 2 * run - 4 * slash - 7 * draw,
-            -39 + slash * 6 + check * 4,
+            -19.45 - stride * bob - 5 * slash,
+            -13.7 + breath - 2 * run - 4 * slash - 7 * draw,
+            -36 + slash * 6 + check * 4,
           ),
         ),
       )
       l.quaternion
         .setFromEuler(
           new T.Euler(
-            0.073 + check * 0.28,
-            -0.26 + stride * 0.05 * bob,
-            -0.38 + 0.36 * slash,
+            0.23 + check * 0.28,
+            -0.58 + stride * 0.05 * bob,
+            0.245 + 0.36 * slash,
             'YXZ',
           ),
         )
@@ -322,9 +335,9 @@ export class View {
       arm.position.copy(wrist)
       const elbow = toRig(
         new V(
-          j ? 32 : ak ? -31 : -30,
-          j ? -28 : ak ? -33 : -26,
-          ak && !j ? -18 : -9,
+          j ? (blade ? 25 : 21) : ak ? 4 : blade ? -23 : 10,
+          j ? -22 : ak ? -36 : -24,
+          ak && !j ? -22 : -10,
         ),
       )
       const dir = elbow.sub(wrist)
@@ -350,8 +363,10 @@ export class View {
     this.scene.traverse((o) => {
       if (o instanceof T.Mesh) {
         const m = o.material
+
+        if (m.name === 'skin') m.color.set(team ? 0x995f42 : 0xad7455)
         if (m.name === 'fabric') m.color.set(team ? 0x8e816b : 0x1e2c39)
-        if (m.name === 'leather') m.color.set(team ? 0x21211e : 0x353934)
+        if (m.name === 'leather') m.color.set(team ? 0x332f29 : 0x333539)
       }
     })
   }

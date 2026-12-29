@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {
   group,
+  skin,
   along,
   mesh,
   box,
@@ -63,14 +64,22 @@ function finger(p: Obj, name: string, r: number, path: number[][]) {
   ] as const)
     g.setAttribute(key, new T.Float32BufferAttribute(data, size))
   g.setAttribute('skinIndex', new T.Uint16BufferAttribute(si, 4))
+  const cut = (n - (p.name === 'left2' ? 10 : 7)) * 12 * 6
   g.setIndex(idx)
   g.computeVertexNormals()
+  // Split on one complete ring so the cut glove and exposed fingertip share the joint weights.
+  const tip = g.clone()
+  tip.setIndex(idx.slice(cut))
+  g.setIndex(idx.slice(0, cut))
   const o = new T.SkinnedMesh(g, leather)
+  const end = new T.SkinnedMesh(tip, skin)
+  p.add(end)
   p.add(o)
   p.updateWorldMatrix(true, true)
   o.bind(new T.Skeleton(bones))
+  end.bind(o.skeleton)
   // Raised rubber ridges over each flexion crease.
-  for (let i = 1; i < 3; i++) {
+  for (let i = 1; i * 8 < cut / 72; i++) {
     const dir = pts[i + 1]
       .clone()
       .sub(pts[i - 1])
@@ -107,9 +116,9 @@ function knifeHands(p: Obj, left: boolean) {
       const s = x * 0.42
       finger(p, 'digit' + i, 1.03 - i * 0.06, [
         [x, -0.12, -4],
-        [x + s * 0.52, -0.65, -4 - len * 0.41],
-        [x + s, -1.62 - i * 0.4, -4 - len * 0.76],
-        [x + s, -3 - i * 0.6, -4 - len * 0.88 + i * 0.35],
+        [x + s * 0.52, -0.24, -4 - len * 0.41],
+        [x + s, -0.74 - i * 0.79, -4 - len * 0.76],
+        [x + s, -1.11 - i * 1.19, -4 - len * 0.88 + i * 0.35],
       ])
       guard(palm, x * 0.93, 1.41, -3.6, -x * 0.07)
       line(
@@ -132,6 +141,24 @@ function knifeHands(p: Obj, left: boolean) {
       box(palm, cloth, i * 1.35, 2.27, 0.58, 0.94, 0.18, 2.6, 0.08).rotation.y =
         -0.2
   } else {
+    // Reinforced metacarpal panel on the back of the knife glove.
+    along(palm, leather, 0, [
+      [-4.3, 0.54, 1.44, 4.24],
+      [-3.4, 0.85, 2.25, 4.33],
+      [-0.2, 1.04, 2.72, 4.39],
+      [2.5, 1.02, 2.48, 4.15],
+      [4.3, 0.64, 1.48, 3.55],
+    ])
+    for (const s of [-1, 1])
+      line(
+        palm,
+        rubber,
+        0.066,
+        [4.96, s * 1.41, -3.3],
+        [5.29, s * 1.89, -0.42],
+        [4.99, s * 1.84, 2.39],
+        [4.05, s * 1.21, 4.16],
+      )
     // Thumb toward guard, little finger at pommel. Handle passes through the fist on Z.
     along(palm, leather, 0, [
       [-4.8, 1.25, 2.03, 3.03, -0.31],
@@ -199,6 +226,12 @@ function knifeHands(p: Obj, left: boolean) {
 }
 function pistolSupport(p: Obj) {
   const palm = group(p, 'palm')
+  along(palm, leather, -1, [
+    [-1, 1.4, 2.6, -4],
+    [1.5, 2.14, 3, -3.5],
+    [3.77, 2.47, 2.58, -3.27],
+    [5.34, 2, 2, -3.09],
+  ])
   loft(palm, leather, [
     [-6, 1.3, 2.63, -3.62, 0.65],
     [-4.62, 2.28, 3.66, -4.01, 0.26],
@@ -332,140 +365,59 @@ export function hand(p: Obj, left: boolean, id: number) {
 }
 // Wrist at origin. Local Y points toward the elbow.
 export function sleeve(p: Obj) {
-  loft(p, leather, [
-    [-3, 2.6, 2.2],
-    [0, 3.64, 2.88],
-    [3, 3.83, 3.52],
-    [7, 4.13, 3.8],
-  ])
   loft(
     p,
-    rubber,
+    leather,
     [
-      [2, 4.12, 3.88],
-      [2.3, 4.3, 4],
-      [5.42, 4.39, 4.01],
-      [5.76, 4, 3.91],
+      [-3, 2.38, 2.1],
+      [-1.3, 3.38, 2.68],
+      [0.2, 3.65, 2.81],
+      [2, 3.46, 2.86],
+      [4.4, 3.56, 2.91],
+      [5.3, 3.71, 3.04],
     ],
     24,
   )
-  for (const y of [2.54, 5.14])
-    for (let i = 0; i < 36; i++) {
-      const a = (i * Math.PI) / 18
-      box(
-        p,
-        thread,
-        4.34 * Math.sin(a),
-        y,
-        4.02 * Math.cos(a),
-        0.39,
-        0.075,
-        0.09,
-      ).rotation.y = a
-    }
-  box(p, black, 0, 3.82, 4, 4.21, 2.29, 0.43, 0.21)
-  for (let i = -1; i < 2; i++)
-    box(p, thread, i * 0.72, 3.83, 4.28, 0.32, 1.13, 0.09).rotation.z = -0.44
-  for (let i = 0; i < 24; i++) {
-    const a = (i * Math.PI) / 12
-    const x = 4.3 * Math.sin(a),
-      z = 4.05 * Math.cos(a)
-    if (z < 3.25)
-      box(p, leather, x, 3.85, z, 0.38, 1.77, 0.16, 0.08).rotation.y = a
-  }
-  for (const s of [-1, 1]) {
-    const panel = box(p, leather, s * 3.1, -0.28, 1.57, 2.1, 4.35, 1.66, 0.47)
-    panel.rotation.y = s * 0.77
-    for (let i = 0; i < 4; i++)
-      box(
-        p,
-        rubber,
-        s * 3.59,
-        -1.44 + i * 0.79,
-        1.99,
-        1.91,
-        0.56,
-        1.09,
-        0.24,
-      ).rotation.y = s * 0.77
-  }
-  const rows = [
-    [5, 3.81, 3.61],
-    [6, 4.38, 4],
-  ]
-  for (let i = 0; i < 9; i++)
-    rows.push(
-      [7 + i * 3, 5.15 + i * 0.27, 4.82 + i * 0.23],
-      [8 + i * 3, 5.49 + i * 0.27, 5.12 + i * 0.23, 0.27 * Math.sin(i)],
-      [9 + i * 3, 5.67 + i * 0.27, 5 + i * 0.23],
-    )
-  const sleeve = loft(p, cloth, rows, 32)
-  const pos = sleeve.geometry.getAttribute('position')
-  // Spiral compression folds converge towards the inside of the elbow.
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i),
-      z = pos.getZ(i),
-      y = pos.getY(i)
-    const a = Math.atan2(x, z)
-    const crease =
-      Math.sin(3 * a + 0.53 * y) + 0.55 * Math.cos(5 * a - 0.61 * y)
-    const bulge =
-      1 +
-      Math.min(1, (y - 5) / 6) *
-        (0.051 * crease + 0.028 * Math.sin(7 * a + 0.23 * y))
-    pos.setXYZ(i, x * bulge, y + 0.62 * Math.sin(a + y * 0.73), z * bulge)
-  }
-  sleeve.geometry.computeVertexNormals()
-  for (const s of [-1, 1]) {
-    const ribbon = [
-      [s * 2.25, 8, 4.69],
-      [s * 2.63, 13, 4.86],
-      [s * 2.95, 19, 5.51],
-      [s * 3.4, 25, 5.8],
-      [s * 3.43, 31, 6.43],
-    ]
-    line(p, leather, 0.118, ...ribbon)
-    line(
-      p,
-      thread,
-      0.045,
-      ...ribbon.map(([x, y, z]) => [x - s * 0.19, y, z + 0.07]),
-    )
-  }
   loft(
     p,
     rubber,
     [
-      [5.67, 4.54, 4.09],
-      [6.03, 4.74, 4.48],
-      [6.74, 4.81, 4.53],
-      [7.38, 5.25, 4.98],
+      [4.94, 3.76, 3.09],
+      [5.18, 3.83, 3.18],
+      [5.44, 3.78, 3.1],
     ],
-    22,
+    24,
   )
-  for (let i = 0; i < 32; i++) {
-    const a = (i * Math.PI) / 16
-    box(
-      p,
-      leather,
-      4.69 * Math.sin(a),
-      6.48,
-      4.46 * Math.cos(a),
-      0.25,
-      1.32,
-      0.27,
-      0.11,
-    ).rotation.y = a
+  for (const s of [-1, 1]) {
+    box(p, rubber, s * 3.23, 2.31, 0, 0.91, 4.14, 3.11, 0.43)
+    for (let i = 0; i < 9; i++)
+      box(p, leather, s * 3.69, 0.75 + i * 0.38, 0, 0.09, 0.16, 2.63, 0.045)
   }
-  line(
+  loft(
     p,
-    leather,
-    0.085,
-    [-3.4, 8, 4.37],
-    [-3.8, 11, 4.16],
-    [-4, 14, 4.67],
-    [-4.2, 17, 4.81],
-    [-4.22, 21, 5.15],
-    [-4.82, 27, 5.48],
+    skin,
+    [
+      [4.3, 3.41, 2.77],
+      [6, 3.45, 2.81],
+      [9, 3.92, 3.19],
+      [15, 4.99, 4.31],
+      [22, 5.74, 5.22, 0.37],
+      [27, 5.48, 5.16, 0.41],
+      [32, 5.06, 5.12, 0.36],
+    ],
+    28,
+  )
+  loft(
+    p,
+    cloth,
+    [
+      [24, 5.94, 5.43],
+      [24.6, 6.21, 5.74],
+      [26, 6.31, 5.86],
+      [28, 6.09, 5.54],
+      [29, 6.71, 6.35],
+      [33, 6.83, 6.51],
+    ],
+    24,
   )
 }
