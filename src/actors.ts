@@ -103,6 +103,39 @@ function jointFor(
     true,
   )
 }
+// Integrate a smooth pause so patrol position and speed stay continuous.
+const ease = (u: number) => {
+  const x = clamp(u)
+  return x * x * (3 - 2 * x)
+}
+const easeIntegral = (u: number) => u * u * u * (1 - 0.5 * u)
+const jumpPeriod = 6
+const pauseStart = 2.08
+const pauseRamp = 0.3
+const pauseHold = 1.36
+const launch = 2.58
+const flight = 0.8
+const touchDown = launch + flight
+const pauseEnd = pauseStart + pauseRamp * 2 + pauseHold
+function patrolTime(time: number) {
+  const n = Math.floor(time / jumpPeriod)
+  const t = time - n * jumpPeriod - pauseStart
+  const stop =
+    t <= 0
+      ? 0
+      : t < pauseRamp
+        ? pauseRamp * easeIntegral(t / pauseRamp)
+        : t < pauseRamp + pauseHold
+          ? t - pauseRamp / 2
+          : t < pauseRamp * 2 + pauseHold
+            ? pauseRamp / 2 +
+              pauseHold +
+              pauseRamp *
+                ((t - pauseRamp - pauseHold) / pauseRamp -
+                  easeIntegral((t - pauseRamp - pauseHold) / pauseRamp))
+            : pauseRamp + pauseHold
+  return time - n * (pauseRamp + pauseHold) - stop
+}
 export class Actor {
   details: T.Mesh[] = []
   model: T.Object3D
@@ -112,6 +145,9 @@ export class Actor {
   weapon: number
   hands: T.Object3D[] = []
   gun: T.Object3D
+  private motionTime?: number
+  private motionBlend = 0
+  private jumpCycle = -1
   constructor(
     make: Kit,
     scene: T.Scene,
@@ -187,12 +223,53 @@ export class Actor {
       this.follow()
       return
     }
-    const walk = moving ? (this.x < 0 ? 0.58 : 1) : 0
-    const phase = time * (this.x < 0 ? 1.8 : 2.55)
-    const air = walk ? Math.max(0, 1 - (((time % 6) - 3) * 2) ** 2) : 0
+    const cycle = Math.floor(time / jumpPeriod)
+    const t = time - cycle * jumpPeriod
+    const previousMotionTime = this.motionTime
+    const dt =
+      this.motionTime === undefined
+        ? 0
+        : clamp(time - this.motionTime, 0, 0.1)
+    if (this.motionTime === undefined) this.motionBlend = moving ? 1 : 0
+    this.motionTime = time
+    const trigger = cycle * jumpPeriod + pauseStart
+    if (
+      moving &&
+      previousMotionTime !== undefined &&
+      previousMotionTime < trigger &&
+      time >= trigger &&
+      time - trigger <= 0.05
+    )
+      this.jumpCycle = cycle
+    const jumping = this.jumpCycle === cycle && t < pauseEnd
+    const go = moving || jumping
+    this.motionBlend +=
+      ((go ? 1 : 0) - this.motionBlend) * (1 - Math.exp(-dt * 4))
+    const walk = this.motionBlend * (this.x < 0 ? 0.58 : 1)
+    const pace = patrolTime(time)
+    const phase = pace * (this.x < 0 ? 1.8 : 2.55)
+    const pause =
+      ease((t - pauseStart) / pauseRamp) *
+      (1 - ease((t - pauseStart - pauseRamp - pauseHold) / pauseRamp))
+    const u = clamp((t - launch) / flight)
+    const airborne = jumping && t >= launch && t < touchDown
+    const height = airborne ? 0.7848 * 4 * u * (1 - u) : 0
+    const air = airborne ? Math.sin(Math.PI * u) ** 2 : 0
+    const prep = jumping
+      ? ease((t - 2.18) / 0.25) * (1 - ease((t - 2.43) / 0.15))
+      : 0
+    const land = jumping
+      ? ease((t - touchDown) / 0.1) *
+        (1 - ease((t - touchDown - 0.1) / 0.27))
+      : 0
+    const baseDuck =
+      this.x > 0 ? 0.85 * ease(Math.max(0, Math.sin(time * 0.66 - 1))) : 0
+    const duck = clamp(
+      baseDuck * (1 - (jumping ? pause : 0)) + prep * 0.73 + land * 0.92,
+    )
     this.model.position.set(
       this.x + walk * 1.35 * Math.sin(phase),
-      air * 0.84,
+      height,
       this.z,
     )
     this.model.rotation.y = walk * Math.cos(phase) * 1.25
@@ -201,9 +278,9 @@ export class Actor {
     for (const mesh of this.details) mesh.visible = detail
     this.pose(
       time,
-      walk * Math.abs(Math.cos(phase)),
-      time * walk * 14,
-      this.x > 0 ? Math.max(0, Math.sin(time * 0.66 - 1)) * 0.72 : 0,
+      walk * Math.abs(Math.cos(phase)) * (1 - pause),
+      pace * (this.x < 0 ? 0.58 : 1) * 10,
+      duck,
       air,
     )
   }
@@ -244,6 +321,73 @@ export class Actor {
       .premultiply(upper.quaternion.clone().invert())
     lower.scale.y = l2 / 26
   }
+  // Ground-contact two-link leg IK in centimetres, preserving model lengths.
+  legPose(walk: number, phase: number, duck: number, air: number) {
+    const hips = this.node('hips')
+    const stride = walk * (1 - 0.45 * duck) * (1 - 0.75 * air)
+    hips.position.z = -13 * duck
+    const targets = ['L', 'R'].map((s, i) => {
+      const side = i * 2 - 1
+      const p = phase + i * Math.PI
+      const roll = side * (0.06 + 0.055 * duck + 0.03 * air)
+      const y =
+        10 +
+        7.5 * stride * Math.max(0, Math.sin(p)) ** 1.5 +
+        air * (i === 0 ? 15 : 10)
+      const z =
+        19 * stride * Math.cos(p) +
+        side * 2 * duck +
+        air * (i === 0 ? 13 : -5)
+      return { s, side, roll, y, z }
+    })
+    let lower = 0,
+      upper = Infinity
+    for (const t of targets) {
+      const dz = t.z - hips.position.z
+      lower = Math.max(
+        lower,
+        t.y + Math.sqrt(Math.max(0, 58 ** 2 - dz ** 2)) * Math.cos(t.roll),
+      )
+      upper = Math.min(
+        upper,
+        t.y +
+          Math.sqrt(Math.max(0, 81.7 ** 2 - dz ** 2)) * Math.cos(t.roll),
+      )
+    }
+    hips.position.y = clamp(
+      91.4 -
+        28 * duck -
+        2 * stride -
+        4 * air +
+        1.1 * stride * Math.sin(phase * 2) ** 2,
+      lower,
+      upper,
+    )
+    const l1 = 43,
+      l2 = 39
+    for (const t of targets) {
+      const dy = (t.y - hips.position.y) / Math.cos(t.roll)
+      const dz = t.z - hips.position.z
+      const dist = Math.hypot(dy, dz)
+      const knee = Math.acos(
+        clamp((dist * dist - l1 * l1 - l2 * l2) / (2 * l1 * l2), -1, 1),
+      )
+      const pitch =
+        Math.atan2(-dz, -dy) -
+        Math.atan2(l2 * Math.sin(knee), l1 + l2 * Math.cos(knee))
+      const thigh = this.node(t.s + 'Thigh'),
+        shin = this.node(t.s + 'Shin'),
+        boot = this.node(t.s + 'Boot')
+      thigh.rotation.set(pitch, 0, t.roll, 'ZXY')
+      shin.rotation.set(knee, 0, 0)
+      const inverse = thigh.quaternion
+        .clone()
+        .multiply(shin.quaternion)
+        .invert()
+      boot.rotation.set(0, t.side * 0.19, 0)
+      boot.quaternion.premultiply(inverse)
+    }
+  }
   pose(time: number, walk = 0, phase = 0, duck = 0, air = 0) {
     if (this.hp <= 0) {
       this.follow()
@@ -252,10 +396,16 @@ export class Actor {
     const idle = Math.sin(time * 2.6)
     const head = this.node('head'),
       torso = this.node('spine')
-    this.node('hips').position.y =
-      92 - duck * 48 + walk * Math.abs(Math.sin(phase)) * 2
+    if (this.local)
+      this.node('hips').position.y =
+        92 - duck * 48 + walk * Math.abs(Math.sin(phase)) * 2
+    else this.legPose(walk, phase, duck, air)
     torso.rotation.set(
-      0.08 + 0.27 * duck + idle * 0.018 - this.hurt * 0.3,
+      0.08 +
+        0.27 * duck +
+        idle * 0.018 -
+        this.hurt * 0.3 +
+        (this.local ? 0 : air * 0.12 + duck * 0.18),
       0.14,
       0.025 * idle,
     )
@@ -305,19 +455,20 @@ export class Actor {
       this.reach(-1, right, base.trigger)
       this.reach(1, left, base.support)
     }
-    for (const [i, s] of ['L', 'R'].entries()) {
-      const side = i * 2 - 1,
-        sw = Math.cos(phase) * walk * side
-      this.node(s + 'Thigh').rotation.set(
-        -0.58 * sw - 0.84 * duck - air * (0.61 + side * 0.28),
-        0,
-        0.085 * side,
-      )
-      this.node(s + 'Shin').rotation.x =
-        Math.max(0, sw) * 0.71 + duck * 1.74 + 0.61 * air
-      this.node(s + 'Boot').rotation.x = -0.9 * duck
-      this.node(s + 'Boot').rotation.y = side * 0.19
-    }
+    if (this.local)
+      for (const [i, s] of ['L', 'R'].entries()) {
+        const side = i * 2 - 1,
+          sw = Math.cos(phase) * walk * side
+        this.node(s + 'Thigh').rotation.set(
+          -0.58 * sw - 0.84 * duck - air * (0.61 + side * 0.28),
+          0,
+          0.085 * side,
+        )
+        this.node(s + 'Shin').rotation.x =
+          Math.max(0, sw) * 0.71 + duck * 1.74 + 0.61 * air
+        this.node(s + 'Boot').rotation.x = -0.9 * duck
+        this.node(s + 'Boot').rotation.y = side * 0.19
+      }
     if (this.local) return
     this.model.updateMatrixWorld(true)
     for (const { node, offset, collider } of this.parts) {
@@ -406,6 +557,9 @@ export class Actor {
     this.gun.visible = true
     this.hp = 100
     this.hurt = 0
+    this.motionTime = undefined
+    this.motionBlend = 0
+    this.jumpCycle = -1
     this.pose(0)
   }
 }

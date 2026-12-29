@@ -91,13 +91,6 @@ export function ak(p: Obj) {
       0.14,
       0.026,
     ).rotation.x = 0.34
-  const violet = mat('indigo', 0x604493, 0.46, 0.31)
-  const cobalt = mat('cobalt', 0x355597, 0.54, 0.35)
-  box(p, violet, -1.875, 0.48, -10, 0.086, 0.22, 6.83)
-  box(p, cobalt, -1.875, 0.48, -15, 0.085, 0.22, 3.18)
-  box(p, violet, -1.88, 2.32, -3, 0.086, 0.19, 1.82)
-  box(p, violet, -1.96, -0.54, -11, 0.14, 0.72, 3.92)
-  box(p, cobalt, -1.52, 2.95, -13.7, 0.34, 0.61, 4, 0.15).rotation.z = -0.49
   const bolt = group(p, 'bolt')
   rod(bolt, edge, 2, 2, -14, 0.38, 3, 'x')
   box(bolt, steel, 3.7, 2, -13.6, 0.64, 0.84, 2, 0.28)

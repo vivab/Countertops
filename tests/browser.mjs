@@ -113,5 +113,18 @@ assert.ok(await page.locator('#menu').isVisible())
 await page.evaluate(() => document.querySelector('#reset').click())
 await run(1)
 assert.equal(await page.locator('#rounds').textContent(), '30')
+// Exercise NPC movement through the real settings control, then stop it.
+await page.evaluate(() => {
+  const motion = document.querySelector('#motion')
+  motion.checked = true
+  motion.dispatchEvent(new Event('input', { bubbles: true }))
+})
+await run(42, null, 'npc-motion')
+await page.evaluate(() => {
+  const motion = document.querySelector('#motion')
+  motion.checked = false
+  motion.dispatchEvent(new Event('input', { bubbles: true }))
+})
+await run(14)
 await browser.close()
 assert.deepEqual(errors, [])

@@ -434,3 +434,148 @@ test('ragdoll stays articulated through falls, settles and resets', async () => 
     }
   }
 })
+
+test('NPC crouch, takeoff, landing and motion toggle keep ground contact', async () => {
+  const { Actor } = await import('../src/actors')
+  const { Scene, Vector3, Mesh, Quaternion } = await import('three')
+  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
+  const { readFileSync } = await import('node:fs')
+  const model = (
+    await new GLTFLoader().parseAsync(
+      Uint8Array.from(readFileSync('public/kit.glb')).buffer,
+      '',
+    )
+  ).scene
+  model.traverse((o) => {
+    if (o.userData.name) o.name = o.userData.name
+  })
+  const sole = (a: InstanceType<typeof Actor>, side: string) => {
+    let y = Infinity
+    const v = new Vector3()
+    a.node(side + 'Boot').traverse((o) => {
+      if (!(o instanceof Mesh) || !o.visible) return
+      const p = o.geometry.attributes.position
+      for (let i = 0; i < p.count; i++)
+        y = Math.min(
+          y,
+          v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).y,
+        )
+    })
+    return y
+  }
+  const eye = new Vector3(0, 1.6, 6)
+  for (const x of [-3, 3])
+    for (const moving of [false, true]) {
+      const world = new R.World({ x: 0, y: -9.81, z: 0 })
+      try {
+        world.createCollider(
+          R.ColliderDesc.cuboid(100, 0.25, 100).setTranslation(
+            0,
+            -0.25,
+            0,
+          ),
+        )
+        const a = new Actor(
+          (name) => model.getObjectByName(name)!.clone(),
+          new Scene(),
+          world,
+          x < 0,
+          x,
+          0,
+        )
+        let apex = 0,
+          lowestHip = Infinity,
+          prep = 100,
+          land = 100
+        let prev = a.model.position.clone()
+        for (let i = 0; i <= 360; i++) {
+          const t = i / 60
+          a.animate(t, moving && t < 2.88, eye, false)
+          const floor = Math.min(sole(a, 'L'), sole(a, 'R'))
+          assert.ok(floor > -0.01, 'foot penetration at ' + t)
+          if (a.model.position.y < 1e-4)
+            assert.ok(floor < 0.015, 'no support at ' + t)
+          const hip = a.node('hips').position.y
+          lowestHip = Math.min(lowestHip, hip)
+          if (i === 144) prep = hip
+          if (i === 209) land = hip
+          apex = Math.max(apex, a.model.position.y)
+          if (i > 0)
+            assert.ok(
+              prev.distanceTo(a.model.position) < 0.12,
+              'NPC teleported at ' + t,
+            )
+          prev = a.model.position.clone()
+        }
+        if (moving) {
+          assert.ok(apex > 0.7 && apex < 0.9)
+          assert.ok(prep < 78 && land < 75)
+          assert.ok(
+            a.model.position.distanceTo(new Vector3(x, 0, 0)) < 0.02,
+          )
+        } else {
+          assert.equal(apex, 0)
+          if (x > 0) assert.ok(lowestHip < 75)
+        }
+        // Reset and transition to ragdoll at peak jump/crouch.
+        a.reset()
+        for (let i = 0; i <= 179; i++)
+          a.animate(i / 60, moving, eye, false)
+        a.damage(
+          a.parts.find((p) => p.node.name === 'spine')!,
+          200,
+          new Vector3(0, 0, -1),
+        )
+        for (let i = 0; i < 240; i++) {
+          world.step()
+          a.follow()
+          assert.ok(
+            a.node('spine').quaternion.angleTo(new Quaternion()) < 0.95,
+          )
+          assert.ok(
+            a.node('head').quaternion.angleTo(new Quaternion()) < 0.95,
+          )
+        }
+        const centers = a.parts.map((p) =>
+          new Vector3().copy(p.body!.translation()),
+        )
+        assert.ok(
+          Math.max(
+            ...centers.flatMap((p) => centers.map((q) => p.distanceTo(q))),
+          ) > 1.15,
+        )
+        a.reset()
+        world.step()
+        assert.equal(world.bodies.len(), 0)
+        assert.equal(world.impulseJoints.len(), 0)
+        assert.equal(world.colliders.len(), 12)
+        if (moving) {
+          // Re-enabling patrol during the existing preparation window must
+          // wait for the next full jump cycle rather than snapping to crouch.
+          let firstApex = 0,
+            nextApex = 0,
+            lastHip = a.node('hips').position.y
+          const stopAt = x < 0 ? 64 : 73
+          const resumeAt = x < 0 ? 145 : 154
+          for (let j = 0; j <= 720; j++) {
+            a.animate(j / 60, j < stopAt || j >= resumeAt, eye, false)
+            const y = a.model.position.y
+            if (j < 360) firstApex = Math.max(firstApex, y)
+            else nextApex = Math.max(nextApex, y)
+            const hip = a.node('hips').position.y
+            if (j > 0)
+              assert.ok(
+                Math.abs(hip - lastHip) < 8,
+                'crouch snapped at ' + j / 60,
+              )
+            if (j === resumeAt) assert.ok(Math.abs(hip - lastHip) < 3)
+            lastHip = hip
+          }
+          assert.equal(firstApex, 0)
+          assert.ok(nextApex > 0.7 && nextApex < 0.9)
+        }
+      } finally {
+        world.free()
+      }
+    }
+})

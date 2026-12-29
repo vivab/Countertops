@@ -91,15 +91,55 @@ export function grain(style: string) {
       }
   })
 }
+// Dedicated cosmetic finish maps for the held game models. Keep the map's
+// own timber/concrete textures unchanged and avoid flashy painted accents.
+// A deterministic tile pattern stays consistent between game sessions.
+function finish(style: 'wood' | 'dark' | 'satin' | 'matte') {
+  return texture((c) => {
+    const a = c.createImageData(256, 256)
+    let seed = 19377
+    for (let y = 0; y < 256; y++) {
+      for (let x = 0; x < 256; x++) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+        const n = seed / 4294967296 - 0.5
+        const u = (x / 256) * Math.PI * 2
+        const v = (y / 256) * Math.PI * 2
+        const broad = Math.sin(u * 3 + Math.sin(v * 2)) * Math.cos(v * 3)
+        const grain =
+          14 * u + Math.sin(v * 2) * 1.7 + Math.sin(v * 3) * 0.5
+        const l =
+          style === 'wood'
+            ? 216 +
+              12 * Math.sin(grain) +
+              7 * Math.sin(grain * 3) +
+              broad * 8 +
+              n * 9
+            : style === 'satin'
+              ? 234 +
+                5 * Math.sin(u * 49 + Math.sin(v * 2)) +
+                broad * 4 +
+                n * 8
+              : style === 'dark'
+                ? 228 + broad * 9 + n * 12
+                : 223 + broad * 5 + n * 14
+        const i = (y * 256 + x) * 4
+        a.data.set([l, l, l, 255], i)
+      }
+    }
+    c.putImageData(a, 0, 0)
+  }, 256)
+}
 export async function kit() {
   const root = (
     await new GLTFLoader().loadAsync(
-      import.meta.env.BASE_URL + 'kit.glb?v=holds5',
+      import.meta.env.BASE_URL + 'kit.glb?v=neutral6',
     )
   ).scene
-  const metal = grain('metal'),
+  const metal = finish('dark'),
     fabric = grain('cloth'),
-    wood = grain('wood')
+    wood = finish('wood'),
+    satin = finish('satin'),
+    matte = finish('matte')
   fabric.repeat.set(3, 3)
   const normal = texture((c) => {
     const a = c.createImageData(512, 512)
@@ -124,7 +164,49 @@ export async function kit() {
             ? metal
             : fabric
     m.normalMap = normal
-    m.normalScale.setScalar(m.metalness > 0.3 ? 0.15 : 0.52)
+    m.normalScale.setScalar(m.metalness > 0.3 ? 0.1 : 0.52)
+    // These are purely render-material presets, shared by first- and
+    // third-person models. Their distinct highlights keep the plain finish
+    // legible even at reduced mobile resolution.
+    switch (m.name) {
+      case 'walnut':
+        m.color.set(0x9b6946)
+        m.metalness = 0
+        m.roughness = 0.6
+        m.normalScale.setScalar(0.13)
+        break
+      case 'blued':
+        m.color.set(0x42464a)
+        m.roughness = 0.45
+        break
+      case 'oxide':
+        m.color.set(0x242528)
+        m.roughness = 0.64
+        break
+      case 'milled':
+        m.color.set(0x66696b)
+        m.map = satin
+        m.roughness = 0.35
+        break
+      case 'rubber':
+        m.color.set(0x232427)
+        m.map = matte
+        m.roughness = 0.83
+        m.normalScale.setScalar(0.14)
+        break
+      case 'satin':
+        m.color.set(0x90979b)
+        m.map = satin
+        m.roughness = 0.38
+        m.normalScale.setScalar(0.04)
+        break
+      case 'honed':
+        m.color.set(0xc0c6c8)
+        m.map = satin
+        m.roughness = 0.24
+        m.normalScale.setScalar(0.035)
+        break
+    }
     if (o instanceof T.SkinnedMesh) o.frustumCulled = false
   })
   return (name: string) =>
@@ -256,12 +338,6 @@ export class View {
           } else if (o.material.name === 'rubber') {
             o.material.roughness = 0.84
             o.material.normalScale.setScalar(0.18)
-          }
-          if (o.material.name === 'walnut') {
-            o.material.color.set(0x252731)
-            o.material.metalness = 0.29
-            o.material.roughness = 0.44
-            o.material.map = null
           }
         }
       })
