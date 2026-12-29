@@ -1,3 +1,4 @@
+import { bakeOcclusion } from './occlusion'
 import * as T from 'three'
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -40,6 +41,7 @@ actor(group(scene, 'ct'), true)
 actor(group(scene, 't'), false)
 batch(scene)
 scene.updateMatrixWorld()
+scene.children.forEach(bakeOcclusion)
 const glb = await new GLTFExporter().parseAsync(scene, {
   binary: true,
   trs: true,

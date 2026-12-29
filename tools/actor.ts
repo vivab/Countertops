@@ -16,12 +16,12 @@ import {
   leather,
   type Obj,
 } from './mesh'
-const lens = mat('glass', 0x163951, 0.8, 0.24),
-  slate = mat('slate', 0x35485a, 0.2),
-  canvas = mat('canvas', 0x896e51),
+const lens = mat('glass', 0x162732, 0.8, 0.24),
+  slate = mat('slate', 0x303b42, 0.2),
+  canvas = mat('canvas', 0x73644d),
   umber = mat('umber', 0x452817),
-  orange = mat('stripe', 0xe17537),
-  ice = mat('patch', 0x8bcbd9),
+  orange = mat('stripe', 0xb97439),
+  ice = mat('patch', 0x879a9a),
   ivory = mat('ivory', 0xe3dbc6)
 export function actor(p: Obj, ct: boolean) {
   const suit = ct ? blue : sand

@@ -143,8 +143,8 @@ function knifeHands(p: Obj, left: boolean) {
     ])
     for (let i = 0; i < 4; i++) {
       const z = -3.52 + i * 2.11
-      finger(p, 'digit' + i, 1.14 - 0.055 * i, [
-        [3, -1.22, z],
+      finger(p, 'digit' + i, 1.22 - 0.048 * i, [
+        [2.73, -1.22, z],
         [1.35, -2.91, z],
         [-1.95, -2.39, z + 0.09],
         [-2.59, 1.22 - i * 0.12, z + 0.31],
@@ -165,11 +165,18 @@ function knifeHands(p: Obj, left: boolean) {
       }
       guard(palm, 4.37, -1.4, z, -1.92)
     }
+    along(palm, leather, 2.02, [
+      [-3.61, 0.64, 0.73, 1.38],
+      [-2.08, 1.87, 1.17, 1.45],
+      [0.83, 2.59, 1.5, 1.21],
+      [3, 2.14, 1.39, 1.63],
+      [4.43, 1.12, 0.96, 2.17, 0.76],
+    ])
     finger(p, 'thumb', 1.34, [
       [2.34, 1.93, 2.6],
       [0.26, 2.98, 1.04],
       [-1.86, 2.39, -1.1],
-      [-2.86, 1.02, -4.41],
+      [-2.58, 1.02, -4.41],
     ])
     line(
       palm,
@@ -184,9 +191,9 @@ function knifeHands(p: Obj, left: boolean) {
       palm,
       rubber,
       0.085,
-      [3.55, 2.94, -3],
-      [3.67, 2.97, 1],
-      [2.04, 2.46, 4],
+      [3.55, 2.76, -3],
+      [3.67, 2.92, 1],
+      [2.04, 1.94, 4],
     )
   }
 }
@@ -392,7 +399,23 @@ export function sleeve(p: Obj) {
       [8 + i * 3, 5.49 + i * 0.27, 5.12 + i * 0.23, 0.27 * Math.sin(i)],
       [9 + i * 3, 5.67 + i * 0.27, 5 + i * 0.23],
     )
-  loft(p, cloth, rows, 22)
+  const sleeve = loft(p, cloth, rows, 32)
+  const pos = sleeve.geometry.getAttribute('position')
+  // Spiral compression folds converge towards the inside of the elbow.
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i),
+      z = pos.getZ(i),
+      y = pos.getY(i)
+    const a = Math.atan2(x, z)
+    const crease =
+      Math.sin(3 * a + 0.53 * y) + 0.55 * Math.cos(5 * a - 0.61 * y)
+    const bulge =
+      1 +
+      Math.min(1, (y - 5) / 6) *
+        (0.051 * crease + 0.028 * Math.sin(7 * a + 0.23 * y))
+    pos.setXYZ(i, x * bulge, y + 0.62 * Math.sin(a + y * 0.73), z * bulge)
+  }
+  sleeve.geometry.computeVertexNormals()
   for (const s of [-1, 1]) {
     const ribbon = [
       [s * 2.25, 8, 4.69],

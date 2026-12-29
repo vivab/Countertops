@@ -18,6 +18,38 @@ export function texture(
   t.anisotropy = 4
   return t
 }
+// Build mottled surfaces from several noise scales without per-frame shaders.
+export function weather(c: CanvasRenderingContext2D, strength: number) {
+  const tile = document.createElement('canvas')
+  const tc = tile.getContext('2d')!
+  c.save()
+  for (const size of [8, 16, 32, 64, 128]) {
+    tile.width = tile.height = size + 1
+    const a = tc.createImageData(size + 1, size + 1)
+    for (let i = 0; i < a.data.length; i += 4) {
+      const value = Math.random() * 255
+      a.data.set([value, value, value, 255], i)
+    }
+    // Repeat the first row and column beyond the last texel for linear filtering.
+    const pitch = (size + 1) * 4
+    for (let y = 0; y < size; y++)
+      a.data.copyWithin(y * pitch + size * 4, y * pitch, y * pitch + 4)
+    a.data.copyWithin(pitch * size, 0, pitch)
+    tc.putImageData(a, 0, 0)
+    c.globalAlpha = strength * (8 / size) ** 0.43
+    c.globalCompositeOperation = 'overlay'
+    const dx = c.canvas.width / size,
+      dy = c.canvas.height / size
+    c.drawImage(
+      tile,
+      -dx * 0.5,
+      -dy * 0.5,
+      c.canvas.width + dx,
+      c.canvas.height + dy,
+    )
+  }
+  c.restore()
+}
 export function grain(style: string) {
   return texture((c) => {
     const a = c.createImageData(512, 512)
@@ -35,16 +67,22 @@ export function grain(style: string) {
               25 * Math.sin(u * 0.11) +
               36 * n
             : style === 'cloth'
-              ? 146 + 36 * ((x + y) % 2) + 72 * n
+              ? 159 +
+                27 * Math.sin((x + y) * 1.57) +
+                44 * n +
+                17 * Math.cos((x - y) * 2.1)
               : 186 + 69 * n
         a.data.set([l, l, l, 255], i)
       }
     c.putImageData(a, 0, 0)
+    if (style === 'wood' || style === 'cloth') {
+      weather(c, 0.25)
+    }
     if (style === 'metal')
-      for (let i = 0; i < 130; i++) {
+      for (let i = 0; i < 300; i++) {
         let x = Math.random() * 512,
           y = Math.random() * 512
-        c.strokeStyle = '#ffffff91'
+        c.strokeStyle = i % 4 === 0 ? '#281d164a' : '#ffffffae'
         c.lineWidth = 0.85
         c.beginPath()
         c.moveTo(x, y)
@@ -56,7 +94,7 @@ export function grain(style: string) {
 export async function kit() {
   const root = (
     await new GLTFLoader().loadAsync(
-      import.meta.env.BASE_URL + 'kit.glb?v=grips2',
+      import.meta.env.BASE_URL + 'kit.glb?v=field3',
     )
   ).scene
   const metal = grain('metal'),
@@ -104,10 +142,14 @@ export class View {
   flare: T.Sprite
   constructor(make: Kit) {
     this.scene.add(this.rig)
-    this.scene.add(new T.HemisphereLight(0xfffaff, 0x939097, 1.25))
-    const sun = new T.DirectionalLight(0xffe6bb, 2.1)
-    sun.position.set(-4, 7, 3)
+    this.scene.add(new T.HemisphereLight(0xe0edff, 0x76604d, 0.95))
+    const sun = new T.DirectionalLight(0xffedcd, 2.85)
+    sun.position.set(-6, 7, -2)
     this.scene.add(sun)
+    const rim = new T.DirectionalLight(0xb9d7ff, 1.08)
+    rim.position.set(3, 1, -4)
+    this.scene.add(rim)
+    this.scene.environmentIntensity = 0.83
     this.rig.scale.setScalar(0.01)
     this.pieces = [0, 1, 2].map((i) => {
       const gun = make('gun' + i),
@@ -234,8 +276,8 @@ export class View {
       l.position.copy(
         toRig(
           new V(
-            -18 - stride * bob - 5 * slash,
-            -14.4 + breath - 2 * run - 4 * slash - 7 * draw,
+            -19.8 - stride * bob - 5 * slash,
+            -13.5 + breath - 2 * run - 4 * slash - 7 * draw,
             -39 + slash * 6 + check * 4,
           ),
         ),
@@ -243,9 +285,9 @@ export class View {
       l.quaternion
         .setFromEuler(
           new T.Euler(
-            -0.078 + check * 0.28,
-            -0.16 + stride * 0.05 * bob,
-            0.12 + 0.36 * slash,
+            0.073 + check * 0.28,
+            -0.26 + stride * 0.05 * bob,
+            -0.38 + 0.36 * slash,
             'YXZ',
           ),
         )
@@ -280,8 +322,8 @@ export class View {
       arm.position.copy(wrist)
       const elbow = toRig(
         new V(
-          j ? 32 : ak ? -36 : -30,
-          j ? -28 : ak ? -29 : -26,
+          j ? 32 : ak ? -31 : -30,
+          j ? -28 : ak ? -33 : -26,
           ak && !j ? -18 : -9,
         ),
       )
@@ -308,8 +350,8 @@ export class View {
     this.scene.traverse((o) => {
       if (o instanceof T.Mesh) {
         const m = o.material
-        if (m.name === 'fabric') m.color.set(team ? 0xaf9e80 : 0x293d54)
-        if (m.name === 'leather') m.color.set(team ? 0x242324 : 0x443f34)
+        if (m.name === 'fabric') m.color.set(team ? 0x8e816b : 0x1e2c39)
+        if (m.name === 'leather') m.color.set(team ? 0x21211e : 0x353934)
       }
     })
   }

@@ -17,16 +17,16 @@ export function mat(
   m.name = name
   return m
 }
-export const steel = mat('blued', 0x353942, 0.81, 0.39),
+export const steel = mat('blued', 0x32383d, 0.84, 0.33),
   edge = mat('milled', 0x64666a, 0.85, 0.29),
   black = mat('oxide', 0x151820, 0.58, 0.47),
   rubber = mat('rubber', 0x17181a),
-  wood = mat('walnut', 0xac4c18, 0.06, 0.36),
+  wood = mat('walnut', 0x824022, 0.09, 0.43),
   leather = mat('leather', 0x302e29, 0.13, 0.54),
   cloth = mat('fabric', 0x484739),
-  thread = mat('thread', 0x998365),
-  blue = mat('navy', 0x243450),
-  sand = mat('linen', 0xb7aa8d),
+  thread = mat('thread', 0x766c57),
+  blue = mat('navy', 0x202c37),
+  sand = mat('linen', 0x938776),
   skin = mat('skin', 0xb87c55),
   gold = mat('brass', 0xc58a31, 0.68, 0.34)
 export function group(p: Obj, name: string, x = 0, y = 0, z = 0) {

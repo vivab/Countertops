@@ -209,3 +209,32 @@ test('USP repeats every 15 ticks, knife cuts alternate even after a pause', () =
     assert.equal(w.strike, strike)
   }
 })
+
+test('resting front sight and knife point stay clear of centre at mobile aspect ratios', async () => {
+  const { pose } = await import('../src/motion')
+  const { Euler, Vector3, PerspectiveCamera } = await import('three')
+  const w = new Arsenal()
+  w.action = ''
+  for (const aspect of [4 / 3, 16 / 9, 844 / 390]) {
+    const camera = new PerspectiveCamera(
+      Math.max(57, (2 * Math.atan(1 / aspect) * 180) / Math.PI),
+      aspect,
+      0.01,
+      4,
+    )
+    for (const [slot, tip] of [
+      [0, [0, 5.9, -56]],
+      [2, [0, 0.85, -26]],
+    ] as const) {
+      w.slot = slot
+      const [x, y, z, rx, ry, rz] = pose(w)
+      const point = new Vector3(...tip)
+        .applyEuler(new Euler(rx, ry, rz, 'YXZ'))
+        .add(new Vector3(x, y, z))
+        .multiplyScalar(0.01)
+        .project(camera)
+      assert.ok(point.y < -0.055 && point.y > -0.36)
+      assert.ok(Math.abs(point.x) < 0.22)
+    }
+  }
+})

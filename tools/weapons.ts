@@ -71,6 +71,26 @@ export function ak(p: Obj) {
   for (let i = 0; i < 8; i++)
     box(p, edge, -0.69, 4.145, -20 - i * 0.58, 0.56, 0.05, 0.083)
   rod(p, steel, 0, 4.35, -22, 0.55, 3.9, 'x')
+  // Stamped ribs and recessed fasteners on the visible receiver wall.
+  box(p, black, -1.82, -0.67, -4.73, 0.19, 0.85, 6.65, 0.085)
+  box(p, steel, -1.95, -0.57, -4.73, 0.18, 0.38, 6.41, 0.07)
+  for (const z of [-7, -2.62]) {
+    rod(p, black, -2.07, -0.56, z, 0.34, 0.22, 'x')
+    rod(p, edge, -2.19, -0.56, z, 0.17, 0.04, 'x', 6)
+  }
+  box(p, edge, -1.834, 1.19, -9, 0.045, 0.054, 12.61, 0.02)
+  for (let i = 0; i < 3; i++)
+    box(
+      p,
+      edge,
+      -1.82,
+      0.33,
+      -14.5 - i * 0.36,
+      0.08,
+      0.56,
+      0.14,
+      0.026,
+    ).rotation.x = 0.34
   const bolt = group(p, 'bolt')
   rod(bolt, edge, 2, 2, -14, 0.38, 3, 'x')
   box(bolt, steel, 3.7, 2, -13.6, 0.64, 0.84, 2, 0.28)
@@ -229,36 +249,95 @@ export function usp(p: Obj) {
   rod(sil, steel, 0, 0, -15.73, 1.86, 0.34)
 }
 export function knife(p: Obj) {
-  const blade = mat('satin', 0xb7bdc3, 0.93, 0.21)
+  const blade = mat('satin', 0x828d97, 0.75, 0.32),
+    polish = mat('honed', 0xdee6e9, 0.56, 0.18)
   rod(p, rubber, 0, 0, 0, 1.75, 12)
   for (let i = 0; i < 12; i++) rod(p, black, 0, 0, 5.5 - i * 0.92, 1.83, 0.43)
   box(p, steel, 0, 0, -6, 2.4, 7, 1.05, 0.51)
   rod(p, edge, 0, 0, 6, 1.9, 1)
-  along(
-    p,
-    steel,
-    0,
-    [
-      [-26, 0.01, 0.01, 0, -1],
-      [-20, 0.22, 1.44, 0, -0.56],
-      [-16, 0.28, 2],
-      [-8, 0.32, 2],
-      [-6, 0.32, 1.75],
-    ],
-    0.91,
+  // Hard normals at the spine, fuller and cutting edge. Each cross-section
+  // tapers independently so the point catches a narrow strip of light.
+  const sections = [
+    [-6.43, 1.77, -1.72, 0.34],
+    [-8, 2.03, -2.02, 0.34],
+    [-16.5, 2.03, -2.02, 0.32],
+    [-20, 1.95, -1.52, 0.26],
+    [-23, 1.27, -0.47, 0.17],
+    [-26, 0.85, 0.83, 0.006],
+  ]
+  const facets = [
+    [0, 0.5],
+    [0.09, 1],
+    [0.22, 1],
+    [0.28, 0.61],
+    [0.34, 1],
+    [0.46, 1],
+    [0.927, 0.23],
+    [1, 0.035],
+  ]
+  for (const face of [-1, 1]) {
+    const point = (i: number, j: number) => {
+      const [z, top, bottom, width] = sections[i]
+      const [t, x] = facets[j]
+      return new T.Vector3(face * width * x, top + (bottom - top) * t, z)
+    }
+    for (let j = 0; j < facets.length - 1; j++) {
+      const verts: number[] = [],
+        uv: number[] = []
+      for (let i = 0; i < sections.length - 1; i++) {
+        const quad = [
+          [i, j],
+          [i, j + 1],
+          [i + 1, j + 1],
+          [i + 1, j],
+        ]
+        for (const k of face === 1 ? [0, 1, 2, 2, 3, 0] : [0, 3, 2, 2, 1, 0]) {
+          const [a, b] = quad[k]
+          const v = point(a, b)
+          verts.push(v.x, v.y, v.z)
+          uv.push(v.y * 0.23 + 0.5, -v.z * 0.05)
+        }
+      }
+      const g = new T.BufferGeometry()
+      g.setAttribute('position', new T.Float32BufferAttribute(verts, 3))
+      g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+      g.computeVertexNormals()
+      mesh(p, g, [edge, steel, black, edge, steel, blade, polish][j])
+    }
+  }
+  // Cap the spine, tip and cutting edge for the rolled inspection pose.
+  const cap = (profile: number[][], material: T.MeshStandardMaterial) => {
+    const g = new T.BufferGeometry(),
+      verts: number[] = [],
+      uv: number[] = []
+    for (let i = 1; i < profile.length; i++) {
+      const pair = [profile[i - 1], profile[i]]
+      for (const j of [0, 1, 2, 2, 1, 3]) {
+        const [z, y, x] = pair[j >> 1]
+        verts.push(j % 2 ? -x : x, y, z)
+        uv.push(j % 2, z * 0.05)
+      }
+    }
+    g.setAttribute('position', new T.Float32BufferAttribute(verts, 3))
+    g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+    g.computeVertexNormals()
+    mesh(p, g, material)
+  }
+  cap(
+    sections.map(([z, y, , x]) => [z, y, -0.5 * x]),
+    edge,
   )
-  along(
-    p,
-    blade,
-    -0.68,
+  cap(
+    sections.map(([z, , y, x]) => [z, y, 0.035 * x]),
+    polish,
+  )
+  cap(
     [
-      [-26, 0.01, 0.01, 0, -1.68],
-      [-20, 0.23, 0.79, 0, -0.14],
-      [-16, 0.29, 1.32],
-      [-7, 0.33, 1.32],
+      [-26, 0.83, 0.006],
+      [-26, 0.85, 0.006],
     ],
-    0.96,
-  ).material = blade
-  for (let i = 0; i < 9; i++)
-    rod(p, black, 0, 1.91, -8 - i * 0.66, 0.23, 0.25, 'x')
+    polish,
+  )
+  for (let i = 0; i < 6; i++)
+    rod(p, black, 0, 2.01, -8 - i * 0.66, 0.17, 0.46, 'x')
 }

@@ -1,7 +1,7 @@
 // Centimetres in weapon space, muzzle on -Z. Wrist centres are shared by both rigs.
 export const grips = [
   {
-    left: [0, 0, -29],
+    left: [0, 0, -26.5],
     right: [0, -7, 1.1],
     support: [-5, -2.5, 4.7],
     trigger: [2, -0.6, 5.6],
@@ -16,6 +16,6 @@ export const grips = [
     left: [0, 0, 0],
     right: [0, 0, 0],
     support: [0, 0, 4],
-    trigger: [-1, -1.3, 5.1],
+    trigger: [-0.4, -1.6, 5.7],
   },
 ]

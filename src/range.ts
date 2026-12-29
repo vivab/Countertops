@@ -1,26 +1,45 @@
 import * as T from 'three'
 import R from '@dimforge/rapier3d-compat'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { texture, grain, V } from './models'
+import { texture, grain, weather, V } from './models'
 export type Surface = 'wood' | 'steel' | 'stone' | 'target'
 export class Range {
   surfaces = new Map<number, Surface>()
   targets: { mesh: T.Mesh; collider: R.Collider }[] = []
-  sun = new T.DirectionalLight(0xfff0da, 2.18)
+  sun = new T.DirectionalLight(0xffe6c6, 3.26)
   constructor(scene: T.Scene, world: R.World) {
-    scene.fog = new T.FogExp2(0xc5d7dc, 0.017)
+    scene.fog = new T.FogExp2(0xadbabe, 0.023)
+    const clouds = texture((c) => {
+      c.fillStyle = '#808080'
+      c.fillRect(0, 0, 512, 512)
+      weather(c, 0.81)
+    })
+    clouds.colorSpace = T.NoColorSpace
     const sky = new T.Mesh(
       new T.SphereGeometry(110, 40, 40),
       new T.ShaderMaterial({
         side: T.BackSide,
+        uniforms: { clouds: { value: clouds } },
         vertexShader:
           'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-        fragmentShader:
-          'varying vec3 v;void main(){float h=pow(max(normalize(v).y,0.),0.55);gl_FragColor=vec4(mix(vec3(.81,.89,.92),vec3(.11,.47,.79),h),1.);}',
+        fragmentShader: `
+          varying vec3 v;
+          uniform sampler2D clouds;
+          void main(){
+            vec3 dir=normalize(v);
+            float h=max(dir.y,0.);
+            vec2 uv=dir.xz/(h+.16);
+            float cloud=texture2D(clouds,.129*uv+.46).r*.74+texture2D(clouds,.51*uv).r*.26;
+            vec3 sky=mix(vec3(.79,.81,.81),vec3(.21,.32,.41),pow(h,.45));
+            sky=mix(sky,vec3(.74,.76,.76),smoothstep(.26,.86,cloud)*.76);
+            sky+=vec3(.31,.22,.11)*pow(max(dot(dir,normalize(vec3(-15.,16.,-10.))),0.),6.);
+            gl_FragColor=vec4(sky,1.);
+          }`,
       }),
     )
-    scene.add(sky, new T.HemisphereLight(0xe4f3ff, 0xb7a18d, 1.28), this.sun)
-    this.sun.position.set(-11, 18, 8)
+    scene.add(sky, new T.HemisphereLight(0xcaddf7, 0xaa9277, 1.04), this.sun)
+    scene.environmentIntensity = 0.33
+    this.sun.position.set(-15, 16, -10)
     this.sun.castShadow = true
     Object.assign(this.sun.shadow.camera, {
       left: -19,
@@ -45,6 +64,7 @@ export class Range {
           Math.random() * 4,
         )
       }
+      weather(c, 0.285)
       c.strokeStyle = '#68625b'
       c.strokeRect(0, 0, 512, 512)
       for (const x of [25, 487])
@@ -84,7 +104,16 @@ export class Range {
       g.setAttribute(
         'color',
         new T.Float32BufferAttribute(
-          Array.from({ length: 24 }, () => rgb.toArray()).flat(),
+          Array.from({ length: 24 }, (_, i) => {
+            // Dirt darkens the lower edges of exposed vertical panels.
+            const base = map === timber ? 0.59 : map === concrete ? 0.69 : 0.79
+            return rgb
+              .clone()
+              .multiplyScalar(
+                h > 0.65 && g.attributes.position.getY(i) < y ? base : 1,
+              )
+              .toArray()
+          }).flat(),
           3,
         ),
       )
@@ -115,11 +144,11 @@ export class Range {
       l: number,
     ) => {
       solid('stone', x, y, z, w, h, l)
-      block(x, y, z, w, h, l, h < 1 ? 0x96948f : 0xc2bfba, concrete)
+      block(x, y, z, w, h, l, h < 1 ? 0x908f8a : 0xb4b3ad, concrete)
     }
     stone(0, -0.25, 0, 28, 0.5, 34)
     const iron = 0x304355,
-      yellow = 0xffb526
+      yellow = 0xd39125
     for (let s of [-1, 1]) {
       stone(0, 2, s * 16, 28, 4, 0.6)
       stone(s * 13.4, 2, 0, 0.7, 4, 32)
@@ -166,10 +195,10 @@ export class Range {
         block(s * 2.35, 0.007, j, 0.08, 0.008, 1.12, yellow)
     }
     for (let i = -1; i <= 1; i++)
-      block(0, 0.008, 4 + i * 0.19, 4.8, 0.008, 0.085, 0xffc054)
+      block(0, 0.008, 4 + i * 0.19, 4.8, 0.008, 0.085, 0xd59732)
     function crate(x: number, z: number, y = 0, d = 1.42) {
       solid('wood', x, y + d / 2, z, d, d, d)
-      block(x, y + d / 2, z, d - 0.08, d - 0.08, d - 0.08, 0xb68049, timber)
+      block(x, y + d / 2, z, d - 0.08, d - 0.08, d - 0.08, 0x876b4c, timber)
       for (const s of [-1, 1]) {
         for (const u of [-1, 1]) {
           block(
@@ -179,7 +208,7 @@ export class Range {
             0.14,
             d,
             0.14,
-            0xc39561,
+            0x987c5c,
             timber,
           )
           block(
@@ -189,7 +218,7 @@ export class Range {
             d,
             0.14,
             0.15,
-            0xc09162,
+            0x8e7358,
             timber,
           )
           block(
@@ -199,7 +228,7 @@ export class Range {
             0.15,
             0.14,
             d,
-            0xc09162,
+            0x8e7358,
             timber,
           )
         }
@@ -210,7 +239,7 @@ export class Range {
           (d - 0.28) * 1.32,
           0.13,
           0.062,
-          0xc69b6b,
+          0xa38663,
           timber,
           0.785,
         )
@@ -246,8 +275,8 @@ export class Range {
           block(x + s * 3, 1.35, z + j * 0.68, 0.09, 2.7, 0.06, 0x899190)
       }
     }
-    container(-7, -8, 0x236377)
-    container(7.5, -4, 0xb6522e)
+    container(-7, -8, 0x34565d)
+    container(7.5, -4, 0x873f2a)
     container(6, 10, 0x246676)
     stone(-10.6, 1.35, -8, 3, 2.7, 6)
     for (let i = 0; i < 14; i++) {
@@ -256,7 +285,7 @@ export class Range {
       block(-10.6, h + 0.004, -0.82 - i * 0.3, 3, 0.016, 0.045, yellow)
     }
     // Range control room, observation windows and lane markings
-    block(3, 4, -18, 14, 8, 4, 0xe6e1d2, concrete)
+    block(3, 4, -18, 14, 8, 4, 0xa9a59a, concrete)
     for (let i = 0; i < 8; i++)
       block(-2.6 + i * 1.58, 6, -15.99, 1.51, 1.69, 0.2, 0x223e4d)
     block(3, 7.98, -18, 14.7, 0.28, 5.3, iron)
@@ -285,10 +314,11 @@ export class Range {
         c.fillRect(0, 0, 512, 512)
         c.fillStyle = '#ffae28'
         c.fillRect(0, 0, 20, 512)
-        c.fillStyle = 'white'
+        c.fillStyle = '#ddd9c6'
         c.font = '900 260px Arial'
         c.textAlign = 'center'
         c.fillText(label, 256, 345, 430)
+        weather(c, 0.18)
       })
       const o = new T.Mesh(
         new T.PlaneGeometry(w, w * 0.54),
