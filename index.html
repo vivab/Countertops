@@ -8,9 +8,9 @@
     />
     <meta name="theme-color" content="#111a20" />
     <link rel="icon" href="data:," />
-    <title>Countertops · Полигон 01</title>
-    <script type="module" crossorigin src="/Countertops/assets/index-azuxvbCJ.js"></script>
-    <link rel="stylesheet" crossorigin href="/Countertops/assets/index-kKT5R245.css">
+    <title>Countertops · QASR PASS</title>
+    <script type="module" crossorigin src="/Countertops/assets/index-DsL1W8n3.js"></script>
+    <link rel="stylesheet" crossorigin href="/Countertops/assets/index-BQiAy9eH.css">
   </head>
   <body>
     <canvas id="game"></canvas>
@@ -23,6 +23,62 @@
         ></button
         ><span id="fps">— FPS</span>
       </header>
+      <section
+        id="qasr-mapbox"
+        class="qasr-match-only"
+        hidden
+        aria-label="Мини-карта"
+      >
+        <canvas
+          id="qasr-minimap"
+          width="224"
+          height="224"
+          aria-label="План QASR PASS"
+        ></canvas>
+        <span>QASR PASS</span>
+      </section>
+      <section
+        id="qasr-score"
+        class="qasr-match-only"
+        hidden
+        aria-label="Счёт матча"
+      >
+        <div class="qasr-scoreline">
+          <span class="qasr-side qasr-ct">CT <b id="ct-score">0</b></span
+          ><strong id="round-timer">0:00</strong
+          ><span class="qasr-side qasr-t"><b id="t-score">0</b> T</span>
+        </div>
+        <div class="qasr-roundline">
+          <span class="qasr-ct" id="ct-alive">5/5</span
+          ><span id="match-phase">Подготовка</span
+          ><span class="qasr-t" id="t-alive">5/5</span>
+        </div>
+        <div class="qasr-round-meta">
+          <span id="round-number">Раунд 1</span
+          ><span id="objective-label"></span>
+        </div>
+      </section>
+      <div id="qasr-economy" class="qasr-match-only" hidden>
+        <span id="match-money">$0</span
+        ><button id="buy-button" type="button" aria-label="Открыть магазин (B)">
+          Магазин
+        </button>
+      </div>
+      <button
+        id="objective-action"
+        type="button"
+        hidden
+        aria-label="Действие с целью (E)"
+      >
+        <strong id="objective-action-label">Действие</strong
+        ><span id="objective-action-progress"></span><small>Удерживать</small>
+      </button>
+      <div
+        id="qasr-message"
+        class="qasr-match-only"
+        hidden
+        aria-live="polite"
+      ></div>
       <div id="sight"><i></i><i></i><i></i><i></i></div>
       <div id="hit"></div>
       <div id="toast"></div>
@@ -45,7 +101,7 @@
     <dialog id="menu">
       <form method="dialog">
         <h1>
-          COUNTERTOPS <small>0.3</small><button aria-label="Закрыть">×</button>
+          COUNTERTOPS <small>0.4</small><button aria-label="Закрыть">×</button>
         </h1>
         <label
           >Команда<select id="team">
@@ -88,15 +144,159 @@
         <label>Сенсорные кнопки<input id="touch" type="checkbox" /></label>
         <p id="guide">
           WASD · Shift — бег · Alt — шаг · C — присед · Пробел — прыжок<br />1–3
-          — оружие · R — перезарядка или осмотр · F — осмотр · ПКМ — доп. действие
+          — оружие · R — перезарядка или осмотр · F — осмотр · ПКМ — доп.
+          действие
         </p>
         <p id="touch-guide">
-          Одна кнопка перезарядки и осмотра: стрелка — перезарядка,
-          глаз — осмотр, если перезарядка недоступна.
+          Одна кнопка перезарядки и осмотра: стрелка — перезарядка, глаз —
+          осмотр, если перезарядка недоступна.
         </p>
+        <button id="home-return" type="button">Главное меню</button>
         <button id="reset">Восстановить полигон</button
         ><button id="resume">Продолжить</button>
       </form>
+    </dialog>
+    <main id="qasr-home" hidden aria-label="Главное меню Countertops">
+      <aside class="qasr-nav">
+        <div class="qasr-monogram" aria-hidden="true">C<span>◈</span></div>
+        <div class="qasr-nav-label">COUNTERTOPS</div>
+        <button id="home-nav-play" type="button" class="selected">Играть</button
+        ><button id="home-options" type="button">Настройки</button
+        ><button id="home-guide" type="button" aria-expanded="false">
+          Управление
+        </button>
+        <div class="qasr-nav-foot">ОФЛАЙН • БЕТА</div>
+      </aside>
+      <section class="qasr-selection">
+        <div class="qasr-eyebrow"><i></i> ЛОКАЛЬНАЯ ИГРА</div>
+        <h1>QASR <span>PASS</span></h1>
+        <p>Песчаная крепость. Две команды, одна цель.</p>
+        <div class="qasr-modegrid" role="group" aria-label="Режим игры">
+          <button
+            id="home-match"
+            type="button"
+            class="qasr-mode selected"
+            aria-pressed="true"
+          >
+            <strong>Матч 5×5</strong><small>QASR PASS · Боты</small>
+          </button>
+          <button
+            id="home-training"
+            type="button"
+            class="qasr-mode"
+            aria-pressed="false"
+          >
+            <strong>Полигон</strong><small>Свободная тренировка</small>
+          </button>
+        </div>
+        <div class="qasr-side-select" role="group" aria-label="Сторона">
+          <span>СТОРОНА</span
+          ><button
+            id="home-ct"
+            type="button"
+            aria-pressed="true"
+            class="selected"
+          >
+            CT</button
+          ><button id="home-t" type="button" aria-pressed="false">T</button>
+        </div>
+        <button id="home-play" type="button">
+          <span>ИГРАТЬ</span><span aria-hidden="true">→</span>
+        </button>
+        <p id="home-guide-panel" hidden>
+          Телефон: левый джойстик — ходьба; свайп — обзор; кнопки справа —
+          действия. ПК: WASD, пробел, C, R, B — магазин, E — удержание цели.
+        </p>
+      </section>
+      <section class="qasr-poster" aria-label="Карта и сторона">
+        <div class="qasr-poster-top">
+          <span>01 / ПЕСЧАНЫЙ СЕКТОР</span><b>QASR</b>
+        </div>
+        <div class="qasr-poster-art">
+          <svg class="qasr-character" viewBox="0 0 160 210" aria-hidden="true">
+            <defs>
+              <linearGradient id="qasr-suit" x2="1" y2="1">
+                <stop stop-color="#b5b39a" />
+                <stop offset="1" stop-color="#34424a" />
+              </linearGradient>
+            </defs>
+            <path
+              class="suit"
+              fill="url(#qasr-suit)"
+              d="M60 69L35 81 20 133 37 144 47 115 45 169 53 198 75 198 81 151 87 198 109 198 116 165 111 115 125 144 141 134 125 85 101 69Z"
+            />
+            <path
+              fill="#4c6069"
+              stroke="#b6b99f"
+              stroke-width="2"
+              d="M52 87L80 78 109 88 104 139 57 139Z"
+            />
+            <path
+              fill="#d5b896"
+              d="M66 26Q80 13 96 26L102 45 95 64 66 64 58 45Z"
+            />
+            <path
+              fill="#334650"
+              stroke="#a9b5b0"
+              stroke-width="2"
+              d="M54 38Q55 9 80 7 104 9 108 38L102 48 59 48Z"
+            />
+            <path
+              fill="#13272d"
+              stroke="#779297"
+              stroke-width="2"
+              d="M59 38H103L97 48H65Z"
+            />
+            <path
+              fill="#45575d"
+              d="M54 145L75 145 72 187 53 187ZM84 145L107 145 109 187 90 187Z"
+            />
+            <path
+              fill="#1f2c31"
+              d="M50 190L76 190 77 204H43L43 199ZM88 190L113 190 119 199V204H88Z"
+            />
+            <path stroke="#16242c" stroke-width="4" d="M62 105H98M63 119H98" />
+            <path
+              class="qasr-badge"
+              fill="#8dd2eb"
+              d="M76 84H85L82 96 79 96Z"
+            />
+          </svg>
+          <img id="home-portrait" class="qasr-lobby-portrait" alt="" decoding="async" hidden />
+          <div class="qasr-map-inset">
+            <canvas
+              id="home-map"
+              width="224"
+              height="224"
+              aria-label="Обзор карты QASR PASS"
+            ></canvas
+            ><span>A · B</span>
+          </div>
+        </div>
+        <div class="qasr-poster-foot">
+          <span id="home-side-name">CT · СПЕЦНАЗ</span
+          ><strong id="home-mode-name">5 VS 5</strong>
+        </div>
+      </section>
+    </main>
+    <dialog id="qasr-buy" aria-labelledby="buy-title">
+      <div class="qasr-buy-heading">
+        <h2 id="buy-title">Снаряжение</h2>
+        <strong id="buy-money">$0</strong
+        ><button id="buy-close" type="button" aria-label="Закрыть магазин">
+          ×
+        </button>
+      </div>
+      <p>Покупка в начале раунда · локальный матч</p>
+      <div class="qasr-buy-items">
+        <button id="buy-rifle" data-buy="rifle" type="button">
+          <span>Основное</span><strong>Винтовка</strong><b>$1 000</b></button
+        ><button id="buy-armor" data-buy="armor" type="button">
+          <span>Защита</span><strong>Броня</strong><b>$400</b></button
+        ><button id="buy-ammo" data-buy="ammo" type="button">
+          <span>Запас</span><strong>Боезапас</strong><b>$200</b>
+        </button>
+      </div>
     </dialog>
     <div id="loading">COUNTERTOPS <small>Подготовка полигона…</small></div>
     <div id="rotate">Поверните телефон горизонтально</div>
