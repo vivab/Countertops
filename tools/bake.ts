@@ -1,0 +1,34 @@
+import * as T from 'three'
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { ak, usp, knife } from './weapons'
+import { batch, group } from './mesh'
+import { hand, sleeve } from './hands'
+import { actor } from './actor'
+Object.assign(globalThis, {
+  FileReader: class {
+    result?: ArrayBuffer
+    onloadend?: () => void
+    async readAsArrayBuffer(blob: Blob) {
+      this.result = await blob.arrayBuffer()
+      this.onloadend?.()
+    }
+  },
+})
+const scene = new T.Scene()
+for (const [i, make] of [ak, usp, knife].entries()) {
+  make(group(scene, 'gun' + i))
+  for (const left of [true, false])
+    hand(group(scene, (left ? 'left' : 'right') + i), left, i)
+}
+sleeve(group(scene, 'sleeve'))
+actor(group(scene, 'ct'), true)
+actor(group(scene, 't'), false)
+batch(scene)
+scene.updateMatrixWorld()
+const glb = await new GLTFExporter().parseAsync(scene, {
+  binary: true,
+  trs: true,
+})
+mkdirSync('public', { recursive: true })
+writeFileSync('public/kit.glb', new Uint8Array(glb as ArrayBuffer))

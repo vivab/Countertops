@@ -1,0 +1,242 @@
+import * as T from 'three'
+import R from '@dimforge/rapier3d-compat'
+import { V, type Kit } from './models'
+import { clamp } from './simulation'
+type Part = {
+  node: T.Object3D
+  collider: R.Collider
+  rest: T.Vector3
+  offset: number
+  zone: string
+  body?: R.RigidBody
+}
+export class Actor {
+  details: T.Mesh[] = []
+  model: T.Object3D
+  parts: Part[] = []
+  hp = 100
+  hurt = 0
+  gun: T.Object3D
+  constructor(
+    make: Kit,
+    scene: T.Scene,
+    public world: R.World,
+    ct: boolean,
+    public x: number,
+    public z: number,
+    public local = false,
+  ) {
+    this.model = make(ct ? 'ct' : 't')
+    this.model.scale.setScalar(0.01)
+    this.model.position.set(x, 0, z)
+    scene.add(this.model)
+    this.gun = make(ct ? 'gun1' : 'gun0')
+    this.node('spine').add(this.gun)
+    this.gun.rotation.y = Math.PI
+    this.model.traverse((o) => {
+      if (o instanceof T.Mesh) {
+        o.castShadow = !local
+        o.geometry.computeBoundingSphere()
+        if (
+          o.geometry.boundingSphere.radius < 5.4 ||
+          (this.gun.getObjectById(o.id) &&
+            o.material.name !== 'blued' &&
+            o.material.name !== 'walnut')
+        )
+          this.details.push(o)
+      }
+    })
+    if (local) {
+      this.node('spine').visible = false
+      return
+    }
+    const part = (
+      name: string,
+      zone: string,
+      off: number,
+      r: number,
+      h: number,
+    ) => {
+      const collider = world.createCollider(
+        R.ColliderDesc.capsule(h, r).setSensor(true),
+      )
+      this.parts.push({
+        node: this.node(name),
+        rest: this.node(name).position.clone(),
+        offset: off,
+        zone,
+        collider,
+      })
+    }
+    part('hips', 'Корпус', 0, 0.155, 0.02)
+    part('spine', 'Корпус', 0.257, 0.187, 0.09)
+    part('head', 'Голова', 0.153, 0.108, 0.042)
+    for (const s of ['L', 'R']) {
+      part(s + 'Thigh', 'Нога', -0.21, 0.086, 0.14)
+      part(s + 'Shin', 'Нога', -0.218, 0.07, 0.155)
+      part(s + 'Arm', 'Рука', -0.15, 0.077, 0.09)
+      part(s + 'Fore', 'Рука', -0.15, 0.063, 0.12)
+    }
+    this.pose(0)
+  }
+  node(name: string) {
+    return this.model.getObjectByName(name)!
+  }
+  animate(time: number, moving: boolean, eye: T.Vector3, low: boolean) {
+    if (this.hp <= 0) {
+      this.follow()
+      return
+    }
+    const walk = moving ? (this.x < 0 ? 0.58 : 1) : 0
+    const phase = time * (this.x < 0 ? 1.8 : 2.55)
+    const air = walk ? Math.max(0, 1 - (((time % 6) - 3) * 2) ** 2) : 0
+    this.model.position.set(
+      this.x + walk * 1.35 * Math.sin(phase),
+      air * 0.84,
+      this.z,
+    )
+    this.model.rotation.y = walk * Math.cos(phase) * 1.25
+    const detail =
+      this.model.position.distanceToSquared(eye) < (low ? 100 : 320)
+    for (const mesh of this.details) mesh.visible = detail
+    this.pose(
+      time,
+      walk * Math.abs(Math.cos(phase)),
+      time * walk * 14,
+      this.x > 0 ? Math.max(0, Math.sin(time * 0.66 - 1)) * 0.72 : 0,
+      air,
+    )
+  }
+  pose(time: number, walk = 0, phase = 0, duck = 0, air = 0) {
+    if (this.hp <= 0) {
+      this.follow()
+      return
+    }
+    const idle = Math.sin(time * 2.6)
+    const head = this.node('head'),
+      torso = this.node('spine')
+    this.node('hips').position.y =
+      92 - duck * 48 + walk * Math.abs(Math.sin(phase)) * 2
+    torso.rotation.set(
+      0.08 + 0.27 * duck + idle * 0.018 - this.hurt * 0.3,
+      0.14,
+      0.025 * idle,
+    )
+    head.rotation.x = -torso.rotation.x
+    const cycle = (time + (this.x < 0 ? 4 : 0)) % 10
+    const reload =
+      clamp(Math.sin(((cycle - 6) * Math.PI) / 2)) *
+      Number(cycle >= 6 && cycle <= 8)
+    const shot = cycle < 0.5 ? Math.exp(-(cycle % 0.125) * 24) : 0
+    this.gun.position.set(-6, 27 + shot * 1.6 - reload * 12, 33)
+    const magazine = this.gun.getObjectByName('mag')!
+    magazine.position.y = (this.x > 0 ? -1 : -2) - reload ** 6 * 16
+    this.gun.getObjectByName('bolt')!.position.z = shot * 4
+    this.gun.rotation.set(
+      0.05 + shot * 0.11 - reload * 0.68,
+      Math.PI,
+      0.08 + reload * 0.8,
+    )
+    for (const [i, s] of ['L', 'R'].entries()) {
+      const side = i * 2 - 1,
+        sw = Math.cos(phase) * walk * side
+      this.node(s + 'Thigh').rotation.set(
+        -0.58 * sw - 0.84 * duck - air * (0.61 + side * 0.28),
+        0,
+        0.085 * side,
+      )
+      this.node(s + 'Shin').rotation.x =
+        Math.max(0, sw) * 0.71 + duck * 1.74 + 0.61 * air
+      this.node(s + 'Boot').rotation.x = -0.9 * duck
+      this.node(s + 'Arm').rotation.set(
+        -0.72 - 0.29 * i + reload * 0.3,
+        0,
+        -0.17 * side,
+      )
+      this.node(s + 'Fore').rotation.set(
+        -1.23 + 0.46 * i + reload * 0.36,
+        0.29,
+        -0.58 * side,
+      )
+    }
+    if (this.local) return
+    this.model.updateMatrixWorld(true)
+    for (const { node, offset, collider } of this.parts) {
+      const q = node.getWorldQuaternion(new T.Quaternion())
+      collider.setTranslation(
+        new V(0, offset, 0)
+          .applyQuaternion(q)
+          .add(node.getWorldPosition(new V())),
+      )
+      collider.setRotation(q)
+    }
+  }
+  damage(part: Part, amount: number, dir: T.Vector3) {
+    this.hp -= Math.round(
+      amount * (part.zone === 'Голова' ? 4 : part.zone === 'Корпус' ? 1 : 0.72),
+    )
+    this.hurt = 1
+    if (this.hp > 0) return
+    for (const p of this.parts) {
+      const c = p.collider
+      c.setEnabled(false)
+      const b = this.world.createRigidBody(
+        R.RigidBodyDesc.dynamic()
+          .setRotation(c.rotation())
+          .setTranslation(...new V().copy(c.translation()).toArray())
+          .setAngularDamping(1.7),
+      )
+      this.world.createCollider(
+        R.ColliderDesc.capsule(c.halfHeight(), c.radius())
+          .setMass(5)
+          .setCollisionGroups(0x00020001),
+        b,
+      )
+      p.body = b
+      const parent = this.parts.find((a) => a.node === p.node.parent)
+      if (parent?.body) {
+        const pos = p.node.getWorldPosition(new V())
+        const local = pos
+          .sub(parent.body.translation())
+          .applyQuaternion(
+            new T.Quaternion().copy(parent.body.rotation()).invert(),
+          )
+        this.world.createImpulseJoint(
+          R.JointData.spherical(local, new V(0, -p.offset, 0)),
+          parent.body,
+          b,
+          true,
+        )
+      }
+      if (part === p) b.applyImpulse(dir.clone().multiplyScalar(23), true)
+    }
+  }
+  follow() {
+    for (const p of this.parts) {
+      const q = new T.Quaternion().copy(p.body!.rotation()),
+        parent = p.node.parent!
+      const origin = new V(0, -p.offset, 0)
+        .applyQuaternion(q)
+        .add(p.body!.translation())
+      p.node.position.copy(parent.worldToLocal(origin))
+      p.node.quaternion.copy(
+        parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(q),
+      )
+      p.node.updateMatrixWorld()
+    }
+  }
+  reset() {
+    for (const p of this.parts) {
+      if (p.body) this.world.removeRigidBody(p.body)
+      p.node.position.copy(p.rest)
+      p.node.quaternion.identity()
+      p.body = undefined
+      p.collider.setEnabled(true)
+    }
+    this.model.position.set(this.x, 0, this.z)
+    this.model.rotation.y = 0
+    this.hp = 100
+    this.hurt = 0
+    this.pose(0)
+  }
+}

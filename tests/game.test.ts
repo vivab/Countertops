@@ -1,0 +1,164 @@
+import { test, before } from 'node:test'
+import assert from 'node:assert/strict'
+import R from '@dimforge/rapier3d-compat'
+import { Arsenal, Player, step } from '../src/simulation'
+before(async () => {
+  await R.init()
+})
+test('600 rpm, 30 bullets, reload cues, reserve', () => {
+  const w = new Arsenal()
+  w.action = ''
+  let count = 0
+  const cues: string[] = []
+  const tick = () => w.tick(step, (k) => cues.push(k))
+  for (let i = 0; i < 180; i++) {
+    if (w.fire()) count++
+    tick()
+  }
+  assert.equal(count, 30)
+  assert.equal(w.mag.ammo, 0)
+  w.reload()
+  for (let i = 0; i < 149; i++) tick()
+  assert.equal(w.mag.ammo, 0)
+  tick()
+  assert.equal(w.mag.ammo, 30)
+  assert.equal(w.mag.reserve, 60)
+  assert.deepEqual(cues, ['out', 'in', 'bolt'])
+})
+test('switch cancels reload, single shot, spread and recovery', () => {
+  const w = new Arsenal()
+  w.action = ''
+  const before = w.spread(0, 0, true)
+  assert.equal(w.fire()?.damage, 36)
+  assert.ok(w.spread(0, 0, true) > before)
+  assert.ok(w.spread(0, 1, true) < w.spread(0, 0, true))
+  assert.ok(w.spread(0, 0, false) > w.spread(5, 0, true))
+  w.reload()
+  w.switchTo(1)
+  for (let i = 0; i < 180; i++) w.tick(step, () => {})
+  assert.equal(w.mags[0].ammo, 29)
+  assert.equal(w.mags[0].reserve, 90)
+  assert.equal(w.fire()?.damage, 34)
+  for (let i = 0; i < 60; i++) w.tick(step, () => {})
+  assert.equal(w.spread(0, 0, true), before)
+})
+function course() {
+  const world = new R.World({ x: 0, y: -9.81, z: 0 })
+  const block = (
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    l: number,
+  ) =>
+    world.createCollider(
+      R.ColliderDesc.cuboid(w / 2, h / 2, l / 2).setTranslation(x, y, z),
+    )
+  block(0, -0.25, 0, 50, 0.5, 50)
+  const p = new Player(world)
+  const move = (x = 0, z = 0, c = false, j = false) => {
+    p.move(x, z, 0, 5, c, j)
+    world.step()
+    return p.body.translation()
+  }
+  for (let i = 0; i < 10; i++) move()
+  return { p, block, world, move }
+}
+test('capsule height, crouch, jump and landing', () => {
+  const { p, world, move } = course()
+  assert.ok(p.ground)
+  let y = move().y
+  assert.ok(Math.abs(y - 0.91) < 0.03)
+  for (let i = 0; i < 20; i++) y = move(0, 0, true).y
+  assert.ok(Math.abs(y - 0.65) < 0.04)
+  for (let i = 0; i < 20; i++) move()
+  move(0, 0, false, true)
+  for (let i = 0; i < 29; i++) move()
+  assert.ok(move().y > 2)
+  for (let i = 0; i < 60; i++) move()
+  assert.ok(p.ground)
+  world.free()
+})
+test('stairs and sliding along a wall', () => {
+  const { block, world, move } = course()
+  for (let i = 0; i < 7; i++)
+    block(0, (i + 1) * 0.095, 4 - i * 0.3, 4, (i + 1) * 0.19, 0.3)
+  block(0, 1, 1.8, 20, 5, 0.1)
+  for (let i = 0; i < 75; i++) move(0, -1)
+  const pos = move()
+  assert.ok(pos.y > 2, JSON.stringify(pos))
+  assert.ok(pos.z > 2)
+  for (let i = 0; i < 30; i++) move(1, -1)
+  assert.ok(move().x > 1)
+  world.free()
+})
+test('fall damage and fixed-step speed', () => {
+  const { world, p, move } = course()
+  p.body.setTranslation({ x: 0, y: 7, z: 6 }, true)
+  for (let i = 0; i < 120; i++) move()
+  assert.ok(p.hp < 100 && p.hp > 0)
+  for (let i = 0; i < 60; i++) move(1)
+  const start = move(1).x
+  for (let i = 0; i < 60; i++) move(1)
+  assert.ok(Math.abs(p.body.translation().x - start - 5) < 0.01)
+  world.free()
+})
+test('GLB skeleton, headshot, ragdoll and reset', async () => {
+  const { Actor } = await import('../src/actors')
+  const { Scene, Vector3 } = await import('three')
+  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
+  const { readFileSync } = await import('node:fs')
+  const data = readFileSync('public/kit.glb')
+  const scene = (
+    await new GLTFLoader().parseAsync(Uint8Array.from(data).buffer, '')
+  ).scene
+  scene.traverse((o) => {
+    if (o.userData.name) o.name = o.userData.name
+  })
+  for (const name of [
+    'left0',
+    'right0',
+    'left1',
+    'right1',
+    'left2',
+    'right2',
+  ]) {
+    const hand = scene.getObjectByName(name)!
+    assert.ok(hand.getObjectByName('thumb2'))
+    for (let i = 0; i < 4; i++)
+      assert.ok(hand.getObjectByName('digit' + i + '2'))
+  }
+  const { world } = course()
+  const a = new Actor(
+    (name) => scene.getObjectByName(name)!.clone(),
+    new Scene(),
+    world,
+    false,
+    0,
+    -3,
+  )
+  world.step()
+  const hit = world.castRay(
+    new R.Ray({ x: 0, y: 1.67, z: 0 }, { x: 0, y: 0, z: -1 }),
+    8,
+    true,
+  )!
+  const head = a.parts.find((part) => part.collider === hit.collider)!
+  assert.equal(head.zone, 'Голова')
+  const height = head.node.getWorldPosition(new Vector3()).y
+  a.damage(head, 36, new Vector3(0, 0, -1))
+  assert.ok(a.hp <= 0)
+  for (let i = 0; i < 100; i++) {
+    world.step()
+    a.follow()
+  }
+  assert.ok(head.node.getWorldPosition(new Vector3()).y < height - 0.4)
+  a.reset()
+  world.step()
+  assert.equal(a.hp, 100)
+  assert.ok(
+    Math.abs(head.node.getWorldPosition(new Vector3()).y - height) < 0.001,
+  )
+  world.free()
+})

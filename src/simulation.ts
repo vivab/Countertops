@@ -1,0 +1,217 @@
+import R from '@dimforge/rapier3d-compat'
+export const step = 1 / 60
+export const clamp = (n: number, min = 0, max = 1) =>
+  Math.max(min, Math.min(max, n))
+export const guns = [
+  {
+    name: 'АК-47',
+    speed: 5,
+    capacity: 30,
+    reserve: 90,
+    damage: 36,
+    reload: 2.5,
+    interval: 0.1,
+  },
+  {
+    name: 'USP',
+    speed: 5.7,
+    capacity: 12,
+    reserve: 24,
+    damage: 34,
+    reload: 1.75,
+    interval: 0.165,
+  },
+  {
+    name: 'НОЖ',
+    speed: 6,
+    capacity: 0,
+    reserve: 0,
+    damage: 45,
+    reload: 0,
+    interval: 0.39,
+  },
+]
+const pattern = [
+  0, -1, 1, 2, -1, -2, -3, -3, -2, 1, 3, 4, 5, 4, 4, 3, 1, -2, -4, -5, -5, -4,
+  -3, -2, 1, 3, 4, 4, 2, -1,
+]
+export class Arsenal {
+  slot = 0
+  single = false
+  silencer = true
+  cooldown = 0
+  heat = 0
+  chain = 0
+  since = 10
+  mags = guns.map((g) => ({ ammo: g.capacity, reserve: g.reserve }))
+  action = 'draw'
+  duration = 0.45
+  elapsed = 0
+  empty = false
+  strike = 0
+  get gun() {
+    return guns[this.slot]
+  }
+  get mag() {
+    return this.mags[this.slot]
+  }
+  get progress() {
+    return clamp(this.elapsed / this.duration)
+  }
+  start(action: string, duration: number) {
+    this.action = action
+    this.duration = duration
+    this.elapsed = 0
+  }
+  switchTo(i: number) {
+    if (i === this.slot) return
+    this.slot = i
+    this.start('draw', 0.39)
+    this.heat = this.chain = 0
+  }
+  reload() {
+    if (!this.action && this.mag.reserve && this.mag.ammo < this.gun.capacity) {
+      this.empty = !this.mag.ammo
+      this.start('reload', this.gun.reload)
+    }
+  }
+  tick(dt: number, cue: (name: string) => void) {
+    this.cooldown = Math.max(0, this.cooldown - dt)
+    this.since += dt
+    if (this.since > 0.14) this.heat = Math.max(0, this.heat - 3 * dt)
+    if (this.since > 0.46) this.chain = 0
+    const prev = this.progress
+    this.elapsed += dt
+    if (this.duration - this.elapsed < 1e-8) this.elapsed = this.duration
+    if (this.action === 'reload') {
+      if (prev < 0.26 && this.progress >= 0.26) cue('out')
+      if (prev < 0.69 && this.progress >= 0.69) cue('in')
+      if (this.empty && prev < 0.87 && this.progress >= 0.87) cue('bolt')
+      if (this.progress >= 1) {
+        const n = Math.min(this.mag.reserve, this.gun.capacity - this.mag.ammo)
+        this.mag.ammo += n
+        this.mag.reserve -= n
+      }
+    }
+    if (this.progress >= 1) this.action = ''
+  }
+  spread(speed: number, duck: number, ground: boolean) {
+    return (
+      (0.00065 + this.heat * 0.034 + speed * 0.004) * (1 - 0.42 * duck) +
+      (ground ? 0 : 0.085)
+    )
+  }
+  fire(heavy = false) {
+    if (this.action === 'inspect') this.action = ''
+    if (this.action || this.cooldown > 1e-6) return
+    const blade = this.slot === 2
+    if (!blade && !this.mag.ammo) {
+      this.reload()
+      return
+    }
+    if (!blade) this.mag.ammo--
+    this.cooldown = heavy ? 0.85 : this.gun.interval
+    const n = this.chain++ % 30
+    this.since = 0
+    this.heat = clamp(this.heat + (blade ? 0 : this.slot ? 0.11 : 0.14))
+    if (blade) {
+      this.strike = heavy ? 2 : this.chain % 2
+      this.start('slash', this.cooldown)
+    }
+    return {
+      damage: heavy ? 95 : this.gun.damage,
+      reach: blade ? (heavy ? 1.65 : 2) : 100,
+      pitch: blade ? 0 : this.slot ? 0.009 : n < 7 ? 0.023 : 0.012,
+      yaw: blade ? 0 : this.slot ? 0.001 : pattern[n] * 0.004,
+    }
+  }
+}
+export class Player {
+  body: R.RigidBody
+  capsule: R.Collider
+  controller: R.KinematicCharacterController
+  vx = 0
+  vz = 0
+  vy = 0
+  duck = 0
+  land = 0
+  ground = false
+  phase = 0
+  hp = 100
+  armor = 100
+  constructor(public world: R.World) {
+    world.timestep = step
+    this.body = world.createRigidBody(
+      R.RigidBodyDesc.kinematicPositionBased().setTranslation(0, 0.92, 6),
+    )
+    this.capsule = world.createCollider(
+      R.ColliderDesc.capsule(0.58, 0.32),
+      this.body,
+    )
+    this.controller = world.createCharacterController(0.012)
+    this.controller.enableAutostep(0.25, 0.23, false)
+    this.controller.enableSnapToGround(0.25)
+    this.controller.setSlideEnabled(true)
+  }
+  get speed() {
+    return Math.hypot(this.vx, this.vz)
+  }
+  move(
+    x: number,
+    z: number,
+    yaw: number,
+    speed: number,
+    duck: boolean,
+    jump: boolean,
+  ) {
+    const d = clamp(this.duck + (duck ? 1 : -1) * step * 6),
+      p = this.body.translation()
+    const dy = (this.duck - d) * 0.26
+    if (
+      dy <= 0 ||
+      !this.world.intersectionWithShape(
+        { x: p.x, y: p.y + 0.58 - this.duck * 0.26 + 2 * dy, z: p.z },
+        { x: 0, y: 0, z: 0, w: 1 },
+        new R.Ball(0.32),
+        R.QueryFilterFlags.EXCLUDE_SENSORS,
+        undefined,
+        this.capsule,
+      )
+    ) {
+      this.duck = d
+      p.y += dy
+      this.body.setTranslation(p, true)
+      this.capsule.setHalfHeight(0.58 - 0.26 * d)
+    }
+    const scale =
+      (speed * (1 - 0.55 * this.duck)) / Math.max(1, Math.hypot(x, z))
+    const s = Math.sin(yaw),
+      c = Math.cos(yaw),
+      k = this.ground ? step * 13 : step * 1.65
+    this.vx += ((x * c + z * s) * scale - this.vx) * k
+    this.vz += ((z * c - x * s) * scale - this.vz) * k
+    if (jump && this.ground) this.vy = 4.95
+    if (this.ground && this.vy <= 0) this.vy = -0.001
+    else this.vy -= 9.81 * step
+    this.controller.computeColliderMovement(
+      this.capsule,
+      { x: this.vx * step, y: this.vy * step, z: this.vz * step },
+      R.QueryFilterFlags.EXCLUDE_DYNAMIC | R.QueryFilterFlags.EXCLUDE_SENSORS,
+    )
+    const m = this.controller.computedMovement()
+    this.ground = this.controller.computedGrounded() && this.vy <= 0
+    this.land *= 0.86
+    if (this.ground) {
+      if (this.vy < -2) this.land = Math.min(0.14, -this.vy * 0.015)
+      if (this.vy < -8)
+        this.hp = Math.max(0, this.hp - Math.round((-this.vy - 8) * 14))
+      this.vy = 0
+      this.phase += Math.hypot(m.x, m.z) * 2.45
+    } else if (this.vy > 0 && m.y < 0.001) this.vy = 0
+    this.body.setNextKinematicTranslation({
+      x: p.x + m.x,
+      y: p.y + m.y,
+      z: p.z + m.z,
+    })
+  }
+}

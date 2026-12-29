@@ -1,0 +1,322 @@
+* {
+  box-sizing: border-box;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  margin: 0;
+  background: #111a20;
+  color: white;
+  font:
+    600 14px Arial,
+    sans-serif;
+  overflow: hidden;
+  overscroll-behavior: none;
+  --gold: #ffca53;
+  --panel: #07141edb;
+  --s: clamp(34px, 8.5vh, 65px);
+  --u: calc(var(--s) * var(--scale, 1));
+}
+canvas,
+#hud,
+#loading,
+#rotate {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#hud {
+  pointer-events: none;
+  --l: max(env(safe-area-inset-left), 3vw);
+  --r: max(env(safe-area-inset-right), 3vw);
+  --b: max(env(safe-area-inset-bottom), 4vh);
+}
+#hud > * {
+  position: absolute;
+}
+button,
+select {
+  cursor: pointer;
+  color: inherit;
+  background: var(--panel);
+  border: none;
+  border-radius: 6px;
+  font: inherit;
+  pointer-events: auto;
+}
+button {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+}
+button:active,
+button.active {
+  background: #ffbf4066;
+}
+svg {
+  width: 60%;
+  height: 60%;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+header,
+#vitals,
+#ammo,
+#weapons {
+  display: flex;
+  align-items: center;
+  gap: calc(0.2 * var(--s));
+}
+header {
+  top: 4vh;
+  left: var(--l);
+}
+#options,
+#weapons button {
+  width: calc(0.75 * var(--s));
+  height: calc(0.75 * var(--s));
+}
+#fps,
+#name {
+  font: 700 clamp(10px, 1.8vh, 14px) monospace;
+  letter-spacing: 1px;
+  text-shadow: 0 1px 5px #000;
+}
+#weapons {
+  top: 4vh;
+  right: var(--r);
+  gap: 4px;
+}
+#weapons button {
+  width: calc(1.54 * var(--s));
+  border-bottom: 2px solid transparent;
+  color: #ced5da;
+}
+#weapons svg {
+  width: 83%;
+  fill: currentColor;
+  stroke: none;
+}
+#weapons .selected {
+  color: var(--gold);
+  border-color: currentColor;
+}
+#ammo,
+#vitals {
+  bottom: var(--b);
+  background: var(--panel);
+  height: calc(0.88 * var(--s));
+  padding: 0 calc(0.29 * var(--s));
+  border-radius: 6px;
+  font-size: calc(0.45 * var(--s));
+  font-variant-numeric: tabular-nums;
+}
+#vitals {
+  left: var(--l);
+}
+#vitals svg {
+  width: calc(0.35 * var(--s));
+  stroke: none;
+  fill: #8debd9;
+}
+#vitals svg + b + svg {
+  fill: #accbff;
+  margin-left: 0.25em;
+}
+#ammo {
+  right: var(--r);
+}
+#name {
+  color: var(--gold);
+  margin-right: 0.5em;
+}
+#reserve {
+  font-size: 0.64em;
+  color: #adbcc8;
+}
+#bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--gold);
+}
+#sight,
+#hit,
+#toast {
+  top: 50%;
+  left: 50%;
+}
+#sight i,
+#sight:before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  width: 2px;
+  height: 2px;
+  background: #a0ffe0;
+  box-shadow: 0 0 2px 1px #0009;
+}
+#sight i {
+  height: 7px;
+  transform-origin: 1px 1px;
+  transform: rotate(var(--a, 0deg)) translateY(var(--gap, 6px));
+}
+i:nth-child(2) {
+  --a: 90deg;
+}
+i:nth-child(3) {
+  --a: 180deg;
+}
+i:nth-child(4) {
+  --a: 270deg;
+}
+#hit {
+  transform: translate(-50%, -50%) rotate(45deg);
+  font-size: 34px;
+  text-shadow: 0 1px 3px #000;
+}
+#toast {
+  transform: translate(-50%, 12vh);
+  font-size: 13px;
+  text-shadow: 0 1px 4px #000;
+}
+#mobile,
+#rotate,
+.touch #guide {
+  display: none;
+}
+.touch #mobile {
+  display: block;
+  inset: 0;
+  opacity: var(--opacity);
+}
+#mobile button,
+#stick,
+#stick div {
+  position: absolute;
+  border-radius: 50%;
+  background: #10233277;
+  border: 1px solid #fff9;
+  width: var(--u);
+  height: var(--u);
+  pointer-events: auto;
+}
+#mobile button.active,
+#mobile button:active {
+  color: var(--gold);
+  background: #101a25ca;
+}
+#stick {
+  width: calc(2.85 * var(--u));
+  height: calc(2.85 * var(--u));
+  left: calc(var(--l) + 0.4 * var(--u));
+  bottom: calc(var(--b) + 1.5 * var(--s));
+  display: grid;
+  place-items: center;
+}
+#stick div {
+  background: #fffa;
+  pointer-events: none;
+}
+dialog {
+  background: #101d26;
+  color: white;
+  border: 1px solid #ffffff26;
+  border-radius: 12px;
+  padding: 20px;
+  width: min(410px, 94%);
+  max-height: 96vh;
+  touch-action: pan-y;
+}
+dialog * {
+  touch-action: pan-y;
+}
+dialog::backdrop {
+  background: #07141e88;
+  backdrop-filter: blur(5px);
+}
+h1 {
+  font-size: 20px;
+  margin: 0 0 14px;
+  letter-spacing: 1px;
+}
+small {
+  color: var(--gold);
+  font-size: 12px;
+}
+h1 button {
+  float: right;
+  width: 28px;
+}
+label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 9px 0;
+}
+input {
+  accent-color: var(--gold);
+  touch-action: none;
+}
+select {
+  padding: 5px;
+}
+p {
+  font-size: 11px;
+  line-height: 1.6;
+  color: #adc2cb;
+}
+#reset,
+#resume {
+  width: 100%;
+  padding: 10px;
+  margin-top: 6px;
+}
+#resume {
+  background: var(--gold);
+  color: #152128;
+}
+#loading,
+#rotate {
+  background: #111a20;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  letter-spacing: 2px;
+}
+#loading {
+  display: grid;
+  font-size: 24px;
+}
+@media (orientation: portrait) and (hover: none) {
+  #rotate {
+    display: grid;
+  }
+}
+@media (max-height: 500px) {
+  dialog {
+    width: min(650px, 95%);
+    padding: 12px;
+  }
+  form {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 22px;
+  }
+  h1,
+  p {
+    grid-column: span 2;
+    margin: 0;
+  }
+  label {
+    margin: 0;
+  }
+}

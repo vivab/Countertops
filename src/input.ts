@@ -1,0 +1,224 @@
+export const el = (id: string) => document.getElementById(id)!
+const field = (id: string) => el(id) as HTMLInputElement & HTMLSelectElement
+export const menu = el('menu') as HTMLDialogElement
+const icons: Record<string, string> = {
+  settings:
+    'M4 6h6m4 0h6M4 12h11m4 0h1M4 18h2m4 0h10 M10 4h4v4h-4z M15 10h4v4h-4z M6 16h4v4H6z',
+  fire: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 1v6m0 10v6M1 12h6m10 0h6M11 12h2',
+  jump: 'M5 11l7-7 7 7M12 4v14M5 21h14',
+  duck: 'M14 5a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M13 8l-7 5 9 1-4 7M13 8l2 3h6M6 13l-2 7h4',
+  reload: 'M4 12a8 8 0 1 1 2 5M4 5v7h7',
+  inspect: 'M2 12Q12 -2 22 12Q12 26 2 12 M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
+  alt: 'M4 7h16l-4-4M20 17H4l4 4',
+  slow: 'M11 4a2 2 0 1 0 4 0a2 2 0 1 0-4 0M6 13l2-4 4-1 3 4h4M12 8l-2 6 5 3 1 5M10 14l-2 5-4 2',
+}
+const silhouettes = [
+  'M2 11l21-2 4-3h30l2 2h11V5h2v4h6v3H52q1 6 6 9l-7 2q-6-4-6-10h-9l-4 8h-5l2-8-7-1-18 7z',
+  'M23 4h35v7H43v5h-9l-2 7H22l4-13h-4z M35 11l-1 4h7v-4z',
+  'M9 10h21V6h3v3h39q-7 8-20 8H33v3h-3v-4H9z',
+]
+const codes: Record<string, string> = {
+  Space: 'jump',
+  KeyR: 'reload',
+  KeyF: 'inspect',
+  KeyC: 'duck',
+  ControlLeft: 'duck',
+  AltLeft: 'slow',
+  ShiftLeft: 'run',
+  Digit1: '0',
+  Digit2: '1',
+  Digit3: '2',
+  KeyT: 'reset',
+}
+export class Controls {
+  held = new Set<string>()
+  pressed = new Set<string>()
+  dx = 0
+  dy = 0
+  x = 0
+  y = 0
+  touchDuck = false
+  get sensitivity() {
+    return +field('sens').value * 0.00022
+  }
+  get team() {
+    return field('team').selectedIndex
+  }
+  get quality() {
+    return field('quality').selectedIndex
+  }
+  take = (k: string) => this.pressed.delete(k)
+  down = (k: string) => this.held.has(k)
+  press(k: string) {
+    this.pressed.add(k)
+    this.held.add(k)
+  }
+  clear() {
+    this.held.clear()
+    this.pressed.clear()
+    this.x = this.y = this.dx = this.dy = 0
+    el('stick').firstElementChild!.removeAttribute('style')
+  }
+  constructor(canvas: HTMLCanvasElement) {
+    const pointers = new Map<number, string>()
+    const points = new Map<number, PointerEvent>()
+    const save = () => {
+      document.body.classList.toggle('touch', field('touch').checked)
+      document.body.style.setProperty(
+        '--scale',
+        String(+field('size').value / 100),
+      )
+      document.body.style.setProperty(
+        '--opacity',
+        String(1 - +field('alpha').value / 100),
+      )
+    }
+    field('touch').checked = matchMedia('(pointer:coarse)').matches
+    for (const f of menu.querySelectorAll(
+      'input,select',
+    ) as NodeListOf<HTMLInputElement>) {
+      const check = f.type === 'checkbox'
+      const key = 'ct.' + f.id
+      const value = localStorage.getItem(key)
+      if (value !== null) {
+        if (check) f.checked = value === 'true'
+        else f.value = value
+      }
+      f.oninput = () => {
+        localStorage.setItem(key, check ? String(f.checked) : f.value)
+        save()
+      }
+    }
+    save()
+    const pause = () => {
+      this.clear()
+      pointers.clear()
+      points.clear()
+      document.exitPointerLock?.()
+      menu.showModal()
+    }
+    el('options').onclick = pause
+    el('reset').onclick = () => this.pressed.add('reset')
+    window.onblur = () => {
+      this.clear()
+      pointers.clear()
+      points.clear()
+    }
+    window.oncontextmenu = (e) => e.preventDefault()
+    window.onkeydown = (e) => {
+      if (menu.open || e.repeat) return
+      if (e.code === 'Escape') {
+        pause()
+        return
+      }
+      if (e.code in codes) e.preventDefault()
+      this.press(codes[e.code] ?? e.code)
+    }
+    window.onkeyup = (e) => this.held.delete(codes[e.code] ?? e.code)
+    silhouettes.forEach((d, i) => {
+      const b = document.createElement('button')
+      b.innerHTML =
+        '<svg viewBox="0 0 80 25"><path fill-rule="evenodd" d="' +
+        d +
+        '"/></svg>'
+      b.ariaLabel = ['АК-47', 'USP', 'Нож'][i]
+      b.onclick = () => this.pressed.add(String(i))
+      el('weapons').append(b)
+    })
+    const mobile = el('mobile')
+    for (const [key, x, y, s] of [
+      ['fire', 1.42, 2.1, 1.56],
+      ['jump', 0, 3.54, 1.14],
+      ['duck', 0, 1.96, 1.14],
+      ['reload', 0.2, 0.56, 1],
+      ['alt', 3.24, 1.54, 1],
+      ['inspect', 1.65, 0.56, 1],
+      ['slow', 0.1, 4.7, 1],
+    ] as const) {
+      const b = document.createElement('button')
+      b.dataset.icon = b.id = key
+      b.ariaLabel = key
+      const side = key === 'slow' ? 'left' : 'right'
+      b.style.cssText =
+        side +
+        ':calc(var(--' +
+        side[0] +
+        ') + ' +
+        x +
+        ' * var(--u));bottom:calc(var(--b) + 1 * var(--s) + ' +
+        (y - 0.5) +
+        ' * var(--u));width:calc(' +
+        s +
+        ' * var(--u));height:calc(' +
+        s +
+        ' * var(--u))'
+      mobile.append(b)
+    }
+    document
+      .querySelectorAll<HTMLElement>('[data-icon]')
+      .forEach(
+        (b) =>
+          (b.innerHTML =
+            '<svg viewBox="0 0 24 24"><path d="' +
+            icons[b.dataset.icon!] +
+            '"/></svg>'),
+      )
+    const stick = el('stick')
+    const axis = (e: PointerEvent) => {
+      const r = stick.getBoundingClientRect(),
+        x = e.clientX - r.left - r.width / 2,
+        y = e.clientY - r.top - r.height / 2
+      const radius = r.width * 0.34,
+        d = Math.max(radius, Math.hypot(x, y))
+      this.x = x / d
+      this.y = y / d
+      ;(stick.firstChild as HTMLElement).style.transform =
+        'translate(' + this.x * radius + 'px,' + this.y * radius + 'px)'
+    }
+    for (const b of [canvas, stick, ...mobile.querySelectorAll('button')]) {
+      b.onpointerdown = (e) => {
+        if (menu.open) return
+        const mouse = e.pointerType === 'mouse' && b === canvas
+        if (mouse && !document.pointerLockElement)
+          canvas.requestPointerLock?.()?.catch(() => {})
+        const k = mouse
+          ? e.button === 2
+            ? 'alt'
+            : 'fire'
+          : b === canvas
+            ? 'look'
+            : b.id
+        points.set(e.pointerId, e)
+        pointers.set(e.pointerId, k)
+        if (!mouse) b.setPointerCapture(e.pointerId)
+        if (k === 'stick') axis(e)
+        else if (k === 'duck') {
+          this.touchDuck = !this.touchDuck
+          b.classList.toggle('active', this.touchDuck)
+        } else if (k !== 'look') this.press(k)
+      }
+    }
+    window.onpointermove = (e) => {
+      const k = pointers.get(e.pointerId)
+      if (k === 'stick') axis(e)
+      else if (document.pointerLockElement || k === 'look' || k === 'fire') {
+        const gain = this.sensitivity * (e.pointerType === 'mouse' ? 1 : 1.75)
+        const prev = points.get(e.pointerId)
+        const delta = e.pointerType !== 'mouse' && prev
+        this.dx += (delta ? e.clientX - prev.clientX : e.movementX) * gain
+        this.dy += (delta ? e.clientY - prev.clientY : e.movementY) * gain
+        if (prev) points.set(e.pointerId, e)
+      }
+    }
+    window.onpointercancel = window.onpointerup = (e) => {
+      const k = pointers.get(e.pointerId)
+      if (k === 'stick') {
+        this.x = this.y = 0
+        ;(stick.firstChild as HTMLElement).style.transform = ''
+      }
+      if (k) this.held.delete(k)
+      pointers.delete(e.pointerId)
+      points.delete(e.pointerId)
+    }
+  }
+}

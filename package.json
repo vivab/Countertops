@@ -1,0 +1,39 @@
+{
+  "name": "countertops",
+  "version": "0.1.0",
+  "description": "",
+  "scripts": {
+    "test": "node --import tsx tests/game.test.ts",
+    "dev": "vite",
+    "build": "npm run assets && tsc --noEmit && vite build",
+    "assets": "node --import tsx tools/bake.ts",
+    "preview": "vite preview",
+    "predev": "npm run assets",
+    "pretest": "npm run assets",
+    "test:browser": "node tests/browser.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vivab/Countertops.git"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/vivab/Countertops/issues"
+  },
+  "homepage": "https://github.com/vivab/Countertops#readme",
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}
