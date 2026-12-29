@@ -70,7 +70,7 @@ test('QASR has nine navigable bots, bounded tags and clean round resets', () => 
     assert.equal(bots.bots.length, 9)
     assert.equal(bots.alive(0), 4)
     assert.equal(bots.alive(1), 5)
-    assert.equal(world.colliders.len(), baseline + 99)
+    assert.equal(world.colliders.len(), baseline + 108)
     let tags = 0
     const player = {
       team: 0 as const,
@@ -129,7 +129,7 @@ test('QASR has nine navigable bots, bounded tags and clean round resets', () => 
     bots.reset(0, 2)
     assert.equal(world.bodies.len(), 0)
     assert.equal(world.impulseJoints.len(), 0)
-    assert.equal(world.colliders.len(), baseline + 99)
+    assert.equal(world.colliders.len(), baseline + 108)
     const b = bots.bots[0]
     b.actor.damage(b.actor.parts[1], 200, new T.Vector3(1, 0, 0))
     assert.ok(!b.alive)
@@ -140,7 +140,94 @@ test('QASR has nine navigable bots, bounded tags and clean round resets', () => 
     assert.equal(bots.alive(1), 4)
     assert.equal(world.bodies.len(), 0)
     assert.equal(world.impulseJoints.len(), 0)
-    assert.equal(world.colliders.len(), baseline + 99)
+    assert.equal(world.colliders.len(), baseline + 108)
+  } finally {
+    bots.dispose()
+    assert.equal(world.colliders.len(), baseline)
+    world.free()
+  }
+})
+
+test('virtual player cannot walk through a living bot; hit sensors and reset survive', async () => {
+  const { Player } = await import('../src/simulation')
+  const world = new R.World({ x: 0, y: -9.81, z: 0 })
+  world.createCollider(
+    R.ColliderDesc.cuboid(100, 0.25, 100).setTranslation(0, -0.25, 0),
+  )
+  const player = new Player(world),
+    baseline = world.colliders.len()
+  const bots = new QasrBots(make, new T.Scene(), world)
+  try {
+    bots.reset(0, 1)
+    const bot = bots.bots[0],
+      start = { x: bot.position.x, y: 0.92, z: bot.position.z + 2 }
+    player.body.setTranslation(start, true)
+    world.step()
+    const tick = (x: number, z: number) => {
+      player.move(x, z, 0, 3, false, false)
+      const p = player.body.translation()
+      bots.update(
+        1 / 60,
+        {
+          team: 0,
+          position: { x: p.x, y: p.y - 0.9, z: p.z },
+          alive: true,
+          onTag: () => {},
+        },
+        { phase: 'buy', round: 1, objective: null },
+      )
+      world.step()
+      return player.body.translation()
+    }
+    let min = Infinity
+    for (let i = 0; i < 100; i++)
+      min = Math.min(min, distance(tick(0, -1), bot.position))
+    assert.ok(
+      min > 0.6 && player.body.translation().z > bot.position.z,
+      'player penetrated living bot',
+    )
+    assert.ok(bot.actor.bodyCollider?.isEnabled())
+    const ray = world.castRayAndGetNormal(
+      new R.Ray(
+        { x: bot.position.x, y: 1.3, z: bot.position.z + 2 },
+        { x: 0, y: 0, z: -1 },
+      ),
+      6,
+      true,
+      undefined,
+      undefined,
+      player.capsule,
+      undefined,
+      (c) => c.isSensor(),
+    )
+    assert.ok(
+      ray && bot.actor.parts.some((p) => p.collider === ray.collider),
+      'solid capsule hid hit sensors',
+    )
+    for (let i = 0; i < 40; i++) tick(1, 0)
+    for (let i = 0; i < 70; i++) tick(0, -1)
+    assert.ok(
+      player.body.translation().z < bot.position.z - 0.7,
+      'player could not walk around bot',
+    )
+    bot.actor.damage(bot.actor.parts[1], 200, new T.Vector3(1, 0, 0))
+    assert.equal(bot.actor.bodyCollider?.isEnabled(), false)
+    player.body.setTranslation(start, true)
+    player.vx = player.vy = player.vz = 0
+    world.step()
+    min = Infinity
+    for (let i = 0; i < 100; i++)
+      min = Math.min(min, distance(tick(0, -1), bot.position))
+    assert.ok(
+      min < 0.2 && player.body.translation().z < bot.position.z - 0.7,
+      'invisible obstacle after elimination',
+    )
+    bots.reset(0, 2)
+    world.step()
+    assert.ok(bot.actor.bodyCollider?.isEnabled())
+    assert.equal(world.colliders.len(), baseline + 108)
+    assert.equal(world.bodies.len(), 1)
+    assert.equal(world.impulseJoints.len(), 0)
   } finally {
     bots.dispose()
     assert.equal(world.colliders.len(), baseline)

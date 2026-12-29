@@ -1,6 +1,7 @@
+import { QASR_ZONES, qasrFloorAt } from '../src/qasr-layout'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { QasrMatch, QASR_RULES, type QasrParticipant, type QasrZone, type QasrInteraction } from '../src/qasr-match'
+import { QasrMatch, chooseSpectator, QASR_RULES, type QasrParticipant, type QasrZone, type QasrInteraction } from '../src/qasr-match'
 const zones: QasrZone[] = [
   { id: 'ct', label: 'CT', x: 0, z: -23, radius: 5 },
   { id: 't', label: 'T', x: 0, z: 23, radius: 5 },
@@ -106,4 +107,63 @@ test('QASR timeouts and elimination score once; match boundary/reset are determi
   assert.equal(m.round, 1)
   assert.deepEqual(m.scores, [0, 0])
   assert.equal(m.money, QASR_RULES.startMoney)
+})
+
+test('QASR spectator retains or cycles only living allies, skips eliminated allies, and clears when none remain', () => {
+  const roster = [
+    { ...ct, id: 'enemy' },
+    { ...t, id: 'ally-1' },
+    { ...t, id: 'ally-2' },
+    { ...t, id: 'ally-3', alive: false },
+    { ...t, id: 'ally-4' },
+  ]
+  assert.equal(chooseSpectator(roster, 1, null)?.id, 'ally-1')
+  assert.equal(chooseSpectator(roster, 1, 'ally-2')?.id, 'ally-2')
+  assert.equal(chooseSpectator(roster, 1, 'ally-2', true)?.id, 'ally-4')
+  assert.equal(chooseSpectator(roster, 1, 'ally-4', true)?.id, 'ally-1')
+  roster[2].alive = false
+  assert.equal(chooseSpectator(roster, 1, 'ally-2')?.id, 'ally-4')
+  assert.equal(chooseSpectator(roster, 1, 'enemy')?.id, 'ally-1')
+  for (const p of roster) if (p.team === 1) p.alive = false
+  assert.equal(chooseSpectator(roster, 1, 'ally-4'), null)
+})
+
+test('QASR objective stays on a clear reachable floor rather than inside scenery', () => {
+  const m = new QasrMatch(1, QASR_ZONES)
+  advance(m)
+  const valid = { ...atA, x: 19, y: qasrFloorAt(19, -16) }
+  const crateTop = { ...atA, x: 18, y: qasrFloorAt(18, -16) + 1.1 }
+  assert.ok(m.canInteract(valid))
+  assert.ok(!m.canInteract(crateTop))
+  assert.ok(!m.canInteract({ ...crateTop, y: undefined }))
+  assert.ok(!m.canInteract({ ...valid, y: valid.y + 1 }))
+  assert.ok(!m.canInteract({ ...valid, y: NaN }))
+  m.tick(1, [ct, valid])
+  assert.ok(m.interaction && m.interaction.progress > 0)
+  m.tick(QASR_RULES.plantSeconds, [ct, crateTop])
+  assert.equal(m.phase, 'live')
+  assert.equal(m.interaction, null)
+  assert.equal(m.objective, null)
+  m.tick(QASR_RULES.plantSeconds, [ct, valid])
+  assert.equal(m.phase, 'planted')
+  assert.deepEqual(m.objective, { site: 'a', x: 19, z: -16 })
+})
+
+test('QASR objective cannot be stopped through solid scenery or another floor level', () => {
+  const m = new QasrMatch(0, QASR_ZONES)
+  advance(m)
+  const valid = { ...atA, x: 19, y: qasrFloorAt(19, -16) }
+  m.tick(QASR_RULES.plantSeconds, [ct, valid])
+  const throughCrate = { ...ct, x: 17, z: -16, y: qasrFloorAt(17, -16), interact: true }
+  const near = { ...ct, x: 19.5, z: -16, y: qasrFloorAt(19.5, -16), interact: true }
+  assert.ok(!m.canInteract(throughCrate))
+  assert.ok(!m.canInteract({ ...near, y: near.y + 1 }))
+  assert.ok(m.canInteract(near))
+  m.tick(QASR_RULES.defuseSeconds, [throughCrate, valid])
+  assert.equal(m.phase, 'planted')
+  assert.deepEqual(m.scores, [0, 0])
+  assert.equal(m.interaction, null)
+  m.tick(QASR_RULES.defuseSeconds, [near, valid])
+  assert.equal(m.phase, 'round-end')
+  assert.deepEqual(m.scores, [1, 0])
 })

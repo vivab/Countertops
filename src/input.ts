@@ -1,5 +1,22 @@
 export const el = (id: string) => document.getElementById(id)!
 const field = (id: string) => el(id) as HTMLInputElement & HTMLSelectElement
+// Browsers and embedded web views may deny persistent storage. Settings still
+// work for the current session when persistence is not available.
+function readSetting(key: string) {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+function writeSetting(key: string, value: string | null) {
+  try {
+    if (value === null) localStorage.removeItem(key)
+    else localStorage.setItem(key, value)
+  } catch {
+    // Persistence is optional, not part of gameplay.
+  }
+}
 export const menu = el('menu') as HTMLDialogElement
 const icons: Record<string, string> = {
   settings:
@@ -42,10 +59,11 @@ export class Controls {
     return +field('sens').value * 0.00022
   }
   get team() {
-    return field('team').selectedIndex
+    return field('team').selectedIndex === 1 ? 1 : 0
   }
   get quality() {
-    return field('quality').selectedIndex
+    const index = field('quality').selectedIndex
+    return index >= 0 && index < 3 ? index : 1
   }
   take = (k: string) => this.pressed.delete(k)
   down = (k: string) => this.held.has(k)
@@ -74,11 +92,20 @@ export class Controls {
   constructor(canvas: HTMLCanvasElement) {
     const pointers = new Map<number, string>()
     const points = new Map<number, PointerEvent>()
-    const blocked = () => menu.open || document.body.classList.contains('qasr-paused')
+    const keysDown = new Set<string>()
+    const keyHeld = (action: string) =>
+      Array.from(keysDown).some((code) => (codes[code] ?? code) === action)
+    const portrait = matchMedia('(orientation: portrait) and (hover: none)')
+    const blocked = () =>
+      menu.open ||
+      document.hidden ||
+      portrait.matches ||
+      document.body.classList.contains('qasr-paused')
     const clearPointers = () => {
       this.clear()
       pointers.clear()
       points.clear()
+      keysDown.clear()
     }
     document.addEventListener('qasr-pause', clearPointers)
     document.addEventListener('visibilitychange', () => {
@@ -96,18 +123,24 @@ export class Controls {
       )
     }
     field('touch').checked = matchMedia('(pointer:coarse)').matches
-    for (const f of menu.querySelectorAll(
-      'input,select',
-    ) as NodeListOf<HTMLInputElement>) {
-      const check = f.type === 'checkbox'
+    for (const f of menu.querySelectorAll('input,select') as NodeListOf<
+      HTMLInputElement | HTMLSelectElement
+    >) {
+      const check = f instanceof HTMLInputElement && f.type === 'checkbox'
       const key = 'ct.' + f.id
-      const value = localStorage.getItem(key)
+      const value = readSetting(key)
       if (value !== null) {
         if (check) f.checked = value === 'true'
-        else f.value = value
+        else if (
+          f instanceof HTMLSelectElement &&
+          !Array.from(f.options).some((option) => option.value === value)
+        ) {
+          // Ignore stale settings rather than passing selectedIndex=-1 to WebGL.
+          writeSetting(key, null)
+        } else f.value = value
       }
       f.oninput = () => {
-        localStorage.setItem(key, check ? String(f.checked) : f.value)
+        writeSetting(key, check ? String(f.checked) : f.value)
         save()
       }
     }
@@ -128,9 +161,15 @@ export class Controls {
         return
       }
       if (e.code in codes) e.preventDefault()
+      keysDown.add(e.code)
       this.press(codes[e.code] ?? e.code)
     }
-    window.onkeyup = (e) => this.held.delete(codes[e.code] ?? e.code)
+    window.onkeyup = (e) => {
+      keysDown.delete(e.code)
+      const action = codes[e.code] ?? e.code
+      if (!keyHeld(action) && !Array.from(pointers.values()).includes(action))
+        this.held.delete(action)
+    }
     silhouettes.forEach((d, i) => {
       const b = document.createElement('button')
       b.innerHTML =
@@ -190,6 +229,28 @@ export class Controls {
       ;(stick.firstChild as HTMLElement).style.transform =
         'translate(' + this.x * radius + 'px,' + this.y * radius + 'px)'
     }
+    // Cancel only the affected pointer. Implicit capture loss after a normal
+    // pointerup is harmless because that contact has already been removed.
+    const releaseContact = (event: PointerEvent, cancelled: boolean) => {
+      const k = pointers.get(event.pointerId)
+      if (!k) return
+      pointers.delete(event.pointerId)
+      points.delete(event.pointerId)
+      if (k === 'stick') {
+        this.x = this.y = 0
+        ;(stick.firstChild as HTMLElement).style.transform = ''
+      }
+      if (k === 'duck' && !cancelled && !blocked()) {
+        this.touchDuck = !this.touchDuck
+        el('duck').classList.toggle('active', this.touchDuck)
+      }
+      if (!keyHeld(k) && !Array.from(pointers.values()).includes(k)) {
+        this.held.delete(k)
+        // Unlike a completed tap, cancellation before the next simulation
+        // tick must not leave a queued action behind.
+        if (cancelled) this.pressed.delete(k)
+      }
+    }
     for (const b of [canvas, stick, ...mobile.querySelectorAll('button')]) {
       b.onpointerdown = (e) => {
         if (blocked()) return
@@ -203,16 +264,15 @@ export class Controls {
           : b === canvas
             ? 'look'
             : b.id
-        if (k === 'stick' && Array.from(pointers.values()).includes('stick')) return
+        if (k === 'stick' && Array.from(pointers.values()).includes('stick'))
+          return
         points.set(e.pointerId, e)
         pointers.set(e.pointerId, k)
         if (!mouse) b.setPointerCapture(e.pointerId)
         if (k === 'stick') axis(e)
-        else if (k === 'duck') {
-          this.touchDuck = !this.touchDuck
-          b.classList.toggle('active', this.touchDuck)
-        } else if (k !== 'look') this.press(k)
+        else if (k !== 'duck' && k !== 'look') this.press(k)
       }
+      b.onlostpointercapture = (e) => releaseContact(e, true)
     }
     window.onpointermove = (e) => {
       if (blocked()) return
@@ -227,15 +287,7 @@ export class Controls {
         if (prev) points.set(e.pointerId, e)
       }
     }
-    window.onpointercancel = window.onpointerup = (e) => {
-      const k = pointers.get(e.pointerId)
-      if (k === 'stick') {
-        this.x = this.y = 0
-        ;(stick.firstChild as HTMLElement).style.transform = ''
-      }
-      pointers.delete(e.pointerId)
-      points.delete(e.pointerId)
-      if (k && !Array.from(pointers.values()).includes(k)) this.held.delete(k)
-    }
+    window.onpointerup = (e) => releaseContact(e, false)
+    window.onpointercancel = (e) => releaseContact(e, true)
   }
 }

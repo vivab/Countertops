@@ -918,3 +918,101 @@ body.qasr-match {
   filter:drop-shadow(3px 4px 5px #111f2bb3);
 }
 .qasr-map-inset { width:46%; bottom:8%; background:#17252de8; }
+
+/* Compact touch layouts: keep the setup controls on screen and enlarge the
+ * smallest top-row hit regions without covering the minimap or changing the
+ * positions players already know. */
+.touch #options,
+.touch #weapons button {
+  position: relative;
+}
+.touch #options::after,
+.touch #weapons button::after {
+  content: "";
+  position: absolute;
+  pointer-events: auto;
+}
+.touch #options::after {
+  inset: -6px;
+}
+.touch #weapons button::after {
+  inset: -4px 0;
+}
+#toast {
+  max-width: min(380px, 58vw);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+@media (max-height: 360px) and (orientation: landscape) {
+  #menu {
+    max-height: calc(100vh - 8px);
+    padding: 9px 12px;
+    overflow-y: auto;
+  }
+  #menu form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px 14px;
+  }
+  #menu h1 {
+    font-size: 18px;
+    line-height: 1.15;
+  }
+  #menu label {
+    min-width: 0;
+    gap: 6px;
+    font-size: 12px;
+  }
+  #menu label select {
+    max-width: 56%;
+    font-size: 12px;
+    padding: 3px 4px;
+  }
+  #menu input[type="range"] {
+    width: min(45%, 132px);
+    min-width: 0;
+    margin-inline: 0;
+  }
+  #menu #guide,
+  #menu #touch-guide {
+    font-size: 10px;
+    line-height: 1.35;
+  }
+  #menu #home-return,
+  #menu #reset,
+  #menu #resume {
+    margin-top: 2px;
+    min-height: 32px;
+    padding: 7px 6px;
+    font-size: 12px;
+  }
+  #menu #resume {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 500px) and (orientation: landscape) {
+  #qasr-home {
+    grid-template-columns: minmax(64px, 0.19fr) minmax(0, 1fr) minmax(125px, 0.58fr);
+    gap: 6px;
+    padding-inline: max(8px, env(safe-area-inset-left))
+      max(8px, env(safe-area-inset-right));
+  }
+  .qasr-modegrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .qasr-mode {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    padding: 7px;
+  }
+  .qasr-nav button {
+    padding: 5px;
+  }
+}
+@media (max-width: 400px) and (orientation: landscape) {
+  #qasr-home {
+    grid-template-columns: minmax(64px, 0.19fr) minmax(0, 1fr);
+  }
+  .qasr-poster {
+    display: none;
+  }
+}

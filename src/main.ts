@@ -10,11 +10,12 @@ import { Actor } from './actors'
 import { Effects, sound, unlock } from './effects'
 import {
   QasrMatch,
+  chooseSpectator,
   type QasrParticipant,
   type QasrTeam,
 } from './qasr-match'
 import { QasrMap } from './qasr-map'
-import { QasrBots } from './qasr-bots'
+import { QasrBots, type QasrBot } from './qasr-bots'
 import { QasrUI } from './qasr-ui'
 import {
   QASR_BOUNDS,
@@ -133,6 +134,24 @@ async function boot() {
     toast = 0,
     time = 0,
     eye = 1.64
+  let spectator: QasrBot | null = null
+  let spectating = false
+  let spectatorHud = false
+  const fireButton = el('fire')
+  const firePath = fireButton.querySelector('path')
+  const originalFirePath = firePath?.getAttribute('d') ?? ''
+  const originalFireLabel = fireButton.getAttribute('aria-label') ?? 'fire'
+  function updateSpectatorControls(dead: boolean) {
+    if (spectatorHud === dead) return
+    spectatorHud = dead
+    // Keep swipe-to-look and the single advance control available. Remove
+    // inactive touch controls while the player cannot move or use items.
+    for (const id of ['stick', 'jump', 'duck', 'reload', 'slow', 'weapons'])
+      el(id).style.display = dead ? 'none' : ''
+    firePath?.setAttribute('d', dead ? 'M4 12h16M14 6l6 6-6 6' : originalFirePath)
+    fireButton.setAttribute('aria-label', dead ? 'Следующий союзник' : originalFireLabel)
+    el('sight').style.display = dead ? 'none' : ''
+  }
   function message(msg: string) {
     el('toast').textContent = msg
     toast = 1.3
@@ -141,7 +160,7 @@ async function boot() {
     range.reset()
     if (match) botGroup?.reset(selectedTeam, match.round)
     else trainingActors.forEach((a) => a.reset())
-    for (const mark of fx.marks) mark.visible = false
+    fx.reset()
     Object.assign(w, new Arsenal())
     player.hp = 100
     player.armor = match ? 0 : 100
@@ -168,14 +187,18 @@ async function boot() {
     camera.position.set(spawn.x, eye, spawn.z)
     camera.rotation.set(0, yaw, 0, 'YXZ')
     objectiveMarker.visible = false
+    spectator = null
+    spectating = false
+    // A reset starts with neutral controls in both training and match.
+    control.clear()
+    document.dispatchEvent(new Event('qasr-pause'))
+    control.touchDuck = false
+    el('duck').classList.remove('active')
     if (match) {
       // The local game grants the sidearm and melee slot each round.
       w.slot = 1
       w.mags[0] = { ammo: 0, reserve: 0 }
       w.mags[1].reserve = Math.floor(guns[1].reserve / 2)
-      control.clear()
-      control.touchDuck = false
-      el('duck').classList.remove('active')
     }
     message(match ? 'Раунд ' + match.round : 'Полигон восстановлен')
   }
@@ -185,9 +208,10 @@ async function boot() {
       id: 'player',
       team: selectedTeam,
       x: p.x,
+      y: p.y - 0.9 + player.duck * 0.26,
       z: p.z,
       alive: player.hp > 0,
-      interact: ui.actionHeld && player.ground,
+      interact: player.hp > 0 && ui.actionHeld && player.ground,
     }
   }
   function purchase(item: string) {
@@ -388,18 +412,47 @@ async function boot() {
     world.step()
     const pos = player.body.translation(),
       feet = pos.y - 0.9 + player.duck * 0.26
-    eye +=
-      (feet + 1.64 - player.duck * 0.52 - eye) *
-      (player.ground ? 0.43 : 0.88)
-    camera.position.set(
-      pos.x,
-      eye -
-        player.land +
-        (player.ground
-          ? 0.0034 * player.speed * Math.sin(player.phase * 2)
-          : 0),
-      pos.z,
-    )
+    const tap = control.take('fire')
+    const dead = !!match && player.hp <= 0
+    if (dead && botGroup) {
+      // The first spectator selection must not consume the old player's
+      // held attack. Subsequent discrete presses only cycle living allies.
+      const advance = spectating && tap
+      if (!spectating) {
+        spectating = true
+        control.clear()
+        document.dispatchEvent(new Event('qasr-pause'))
+      }
+      const next = chooseSpectator(botGroup.bots, selectedTeam, spectator?.id ?? null, advance)
+      if (next !== spectator) {
+        spectator = next
+        if (next) {
+          yaw = next.actor.model.rotation.y + Math.PI
+          pitch = rise = drift = 0
+          view.kick = view.lagX = view.lagY = 0
+        }
+      }
+    }
+    if (dead && spectator) {
+      // Observe from the ally's virtual eye position. Free look remains
+      // independent, and their own mesh is hidden only for this render.
+      const at = spectator.position
+      eye = at.y + 1.64 - spectator.duck * 0.52
+      camera.position.set(at.x, eye, at.z)
+    } else {
+      eye +=
+        (feet + 1.64 - player.duck * 0.52 - eye) *
+        (player.ground ? 0.43 : 0.88)
+      camera.position.set(
+        pos.x,
+        eye -
+          player.land +
+          (player.ground
+            ? 0.0034 * player.speed * Math.sin(player.phase * 2)
+            : 0),
+        pos.z,
+      )
+    }
     camera.rotation.set(
       clamp(pitch + rise, -1.5, 1.5),
       yaw + drift,
@@ -427,9 +480,10 @@ async function boot() {
         Number(!player.ground),
       )
     }
-    const tap = control.take('fire')
-    if (alt && w.slot === 2) shoot(true)
-    else if (tap || (w.slot !== 2 && control.down('fire'))) shoot(false)
+    if (!dead) {
+      if (alt && w.slot === 2) shoot(true)
+      else if (tap || (w.slot !== 2 && control.down('fire'))) shoot(false)
+    }
     fx.update(step)
     if (match && botGroup) {
       if (player.hp <= 0) player.capsule.setEnabled(false)
@@ -439,6 +493,7 @@ async function boot() {
           id: bot.id,
           team: bot.team,
           x: bot.position.x,
+          y: bot.position.y,
           z: bot.position.z,
           alive: bot.actor.hp > 0,
           interact: !!bot.wantsObjective,
@@ -458,20 +513,27 @@ async function boot() {
       const o = el(id)
       if (o.textContent !== String(v)) o.textContent = String(v)
     }
+    const dead = !!match && player.hp <= 0
+    updateSpectatorControls(dead)
     text('hp', player.hp)
     text('armor', player.armor)
-    text('rounds', w.slot === 2 ? '' : w.mag.ammo)
-    text('reserve', w.slot === 2 ? '' : '/ ' + w.mag.reserve)
-    text('name', w.gun.name + (w.slot === 1 && w.silencer ? ' · S' : ''))
-    el('alt').style.display = w.slot === 0 ? 'none' : ''
+    text('rounds', dead || w.slot === 2 ? '' : w.mag.ammo)
+    text('reserve', dead || w.slot === 2 ? '' : '/ ' + w.mag.reserve)
+    text('name', dead ? (spectator ? 'НАБЛЮДЕНИЕ' : 'ВНЕ ИГРЫ') : w.gun.name + (w.slot === 1 && w.silencer ? ' · S' : ''))
+    el('alt').style.display = dead || w.slot === 0 ? 'none' : ''
+    fireButton.style.display = dead && !spectator ? 'none' : ''
     control.updateReloadButton(
       canReload(w),
       w.action === 'reload' || w.action === 'inspect',
     )
     el('bar').style.width =
-      (w.action === 'reload' ? w.progress * 100 : 0) + '%'
-    text('hit', hit > 0 ? '+' : '')
-    if (toast <= 0) text('toast', '')
+      (!dead && w.action === 'reload' ? w.progress * 100 : 0) + '%'
+    text('hit', !dead && hit > 0 ? '+' : '')
+    if (dead) {
+      text('toast', match?.phase === 'match-end' ? 'Матч завершён · новое начало в меню'
+        : spectator ? 'Союзник ' + (spectator.slot + 1) + ' · огонь / ЛКМ — следующий'
+        : 'Вы вне игры · ждите следующий раунд')
+    } else if (toast <= 0) text('toast', '')
     el('sight').style.setProperty(
       '--gap',
       5 + spread() * innerHeight * 0.63 + 'px',
@@ -504,7 +566,12 @@ async function boot() {
       interaction: match?.interaction ?? null,
       objective: match?.objective ?? null,
       message: match?.message ?? '',
-      player: { x: p.x, z: p.z, yaw, alive: p.alive },
+      player: {
+        x: dead && spectator ? spectator.position.x : p.x,
+        z: dead && spectator ? spectator.position.z : p.z,
+        yaw,
+        alive: p.alive,
+      },
       bots:
         botGroup?.bots.map((bot) => ({
           id: bot.id,
@@ -518,10 +585,32 @@ async function boot() {
   let last = performance.now(),
     acc = 0,
     frames = 0,
-    start = last
+    start = last,
+    resetElapsed = false
+  // The actual mobile rotate overlay prevents input. Treat it and a
+  // backgrounded tab as offline pauses rather than silently running rounds.
+  const portraitOverlay = matchMedia('(orientation: portrait) and (hover: none)')
+  const externallyPaused = () => document.hidden || portraitOverlay.matches
+  const suspendBoundary = () => {
+    // Drop accumulated time and every held contact on both entry and return;
+    // a resumed animation frame must not catch up time spent away.
+    resetElapsed = true
+    acc = 0
+    control.clear()
+    document.dispatchEvent(new Event('qasr-pause'))
+    if (match?.interaction?.owner === 'player') match.cancelInteraction()
+  }
+  portraitOverlay.addEventListener('change', suspendBoundary)
+  document.addEventListener('visibilitychange', suspendBoundary)
   function frame(now: number) {
     requestAnimationFrame(frame)
-    const dt = Math.min(0.16, (now - last) / 1000)
+    if (resetElapsed) {
+      // Ignore time spent away in the FPS window as well as simulation time.
+      start = now
+      frames = 0
+    }
+    const dt = resetElapsed ? 0 : clamp((now - last) / 1000, 0, 0.16)
+    resetElapsed = false
     last = now
     const next = ui.takeStart()
     const home = ui.takeHome()
@@ -539,7 +628,7 @@ async function boot() {
     }
     const buy = ui.takeBuy()
     if (buy) purchase(buy)
-    if (menu.open || ui.paused) {
+    if (menu.open || ui.paused || externallyPaused()) {
       if (match?.interaction?.owner === 'player') match.cancelInteraction()
       hud()
       acc = 0
@@ -559,7 +648,16 @@ async function boot() {
     view.update(w, player, time, match ? selectedTeam : control.team)
     hud()
     renderer.clear()
-    renderer.render(scene, camera)
+    const observed = match && player.hp <= 0 ? spectator?.actor.model : undefined
+    // Avoid seeing the observed ally's head from inside their camera;
+    // visibility is restored after this frame (no change to game state).
+    const visible = observed?.visible
+    if (observed) observed.visible = false
+    try {
+      renderer.render(scene, camera)
+    } finally {
+      if (observed) observed.visible = visible!
+    }
     renderer.clearDepth()
     if (player.hp > 0) renderer.render(view.scene, view.camera)
     frames++

@@ -199,6 +199,7 @@ export class QasrBots {
             s.x,
             s.z,
           )
+          actor.enableBodyCollision()
           this.actors.push(actor)
           this.bots.push(new QasrBot(actor, team, slot))
         }
@@ -372,10 +373,16 @@ export class QasrBots {
     const pace = bot.wantsObjective ? 2.8 : bot.target ? 1.25 : 2.5
     bot.speed += (pace - bot.speed) * (1 - Math.exp(-dt * 5))
     const travel = Math.min(length, bot.speed * dt)
-    const spaced = (x: number, y: number, z: number, q: QasrPoint) => {
+    const spaced = (
+      x: number,
+      y: number,
+      z: number,
+      q: QasrPoint,
+      radius = 0.67,
+    ) => {
       if (Math.abs(y - q.y) > 0.85) return true
       const d = Math.hypot(x - q.x, z - q.z)
-      return d >= 0.67 || d > dist(p, q) + 1e-5
+      return d >= radius || d > dist(p, q) + 1e-5
     }
     const side = bot.slot % 2 ? 1 : -1
     let moved = 0
@@ -386,7 +393,7 @@ export class QasrBots {
       const y = qasrFloorAt(x, z)
       if (Math.abs(y - p.y) > 0.26 || !qasrPointClear(x, z, y, 0.36))
         continue
-      if (player.alive && !spaced(x, y, z, player.position)) continue
+      if (player.alive && !spaced(x, y, z, player.position, 0.76)) continue
       if (
         this.bots.some(
           (other) =>

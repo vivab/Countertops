@@ -371,6 +371,9 @@ export class QasrUI {
       this.actionButton.classList.toggle('active', this.actionHeld)
     })
     window.addEventListener('blur', () => this.clearAction())
+    // External game suspensions (rotation, background, respawn) use the
+    // same input-clear event as the modal controls.
+    document.addEventListener('qasr-pause', () => this.clearAction())
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.clearAction()
     })

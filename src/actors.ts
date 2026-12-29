@@ -61,11 +61,7 @@ function jointFor(
     joint.setContactsEnabled(false)
     return
   }
-  if (
-    name.endsWith('Shin') ||
-    name.endsWith('Fore') ||
-    name.endsWith('Arm')
-  ) {
+  if (name.endsWith('Shin') || name.endsWith('Fore') || name.endsWith('Arm')) {
     // Preserve the animated arm's rotation plane.
     const relative = qa.clone().invert().multiply(qb)
     if (relative.w < 0)
@@ -96,12 +92,7 @@ function jointFor(
     joint.setContactsEnabled(false)
     return
   }
-  world.createImpulseJoint(
-    R.JointData.spherical(localA, localB),
-    a,
-    b,
-    true,
-  )
+  world.createImpulseJoint(R.JointData.spherical(localA, localB), a, b, true)
 }
 // Integrate a smooth pause so patrol position and speed stay continuous.
 const ease = (u: number) => {
@@ -140,6 +131,16 @@ export class Actor {
   details: T.Mesh[] = []
   model: T.Object3D
   private nodeCache = new Map<string, T.Object3D>()
+  bodyCollider?: R.Collider
+  private droppedHands: {
+    hand: T.Object3D
+    fore: Part
+    offset: T.Vector3
+    rotation: T.Quaternion
+    homePosition: T.Vector3
+    homeRotation: T.Quaternion
+    homeScale: T.Vector3
+  }[] = []
   parts: Part[] = []
   hp = 100
   hurt = 0
@@ -224,7 +225,27 @@ export class Actor {
     }
     return n!
   }
+  enableBodyCollision() {
+    if (this.local || this.bodyCollider) return
+    this.bodyCollider = this.world.createCollider(
+      R.ColliderDesc.capsule(0.58, 0.31).setCollisionGroups(0x00080001),
+    )
+    this.syncBodyCollision(0)
+  }
+  private syncBodyCollision(duck: number) {
+    const c = this.bodyCollider
+    if (!c) return
+    if (!c.isEnabled()) c.setEnabled(true)
+    const h = 0.58 - 0.14 * clamp(duck)
+    if (Math.abs(c.halfHeight() - h) > 0.001) c.setHalfHeight(h)
+    const p = this.model.position
+    c.setTranslation({ x: p.x, y: p.y + h + 0.31, z: p.z })
+  }
   dispose() {
+    if (this.bodyCollider) {
+      this.world.removeCollider(this.bodyCollider, true)
+      this.bodyCollider = undefined
+    }
     for (const p of this.parts) {
       if (p.body) this.world.removeRigidBody(p.body)
       this.world.removeCollider(p.collider, true)
@@ -242,9 +263,7 @@ export class Actor {
     const t = time - cycle * jumpPeriod
     const previousMotionTime = this.motionTime
     const dt =
-      this.motionTime === undefined
-        ? 0
-        : clamp(time - this.motionTime, 0, 0.1)
+      this.motionTime === undefined ? 0 : clamp(time - this.motionTime, 0, 0.1)
     if (this.motionTime === undefined) this.motionBlend = moving ? 1 : 0
     this.motionTime = time
     const trigger = cycle * jumpPeriod + pauseStart
@@ -274,8 +293,7 @@ export class Actor {
       ? ease((t - 2.18) / 0.25) * (1 - ease((t - 2.43) / 0.15))
       : 0
     const land = jumping
-      ? ease((t - touchDown) / 0.1) *
-        (1 - ease((t - touchDown - 0.1) / 0.27))
+      ? ease((t - touchDown) / 0.1) * (1 - ease((t - touchDown - 0.1) / 0.27))
       : 0
     const baseDuck =
       this.x > 0 ? 0.85 * ease(Math.max(0, Math.sin(time * 0.66 - 1))) : 0
@@ -350,9 +368,7 @@ export class Actor {
         7.5 * stride * Math.max(0, Math.sin(p)) ** 1.5 +
         air * (i === 0 ? 15 : 10)
       const z =
-        19 * stride * Math.cos(p) +
-        side * 2 * duck +
-        air * (i === 0 ? 13 : -5)
+        19 * stride * Math.cos(p) + side * 2 * duck + air * (i === 0 ? 13 : -5)
       return { s, side, roll, y, z }
     })
     let lower = 0,
@@ -365,8 +381,7 @@ export class Actor {
       )
       upper = Math.min(
         upper,
-        t.y +
-          Math.sqrt(Math.max(0, 81.7 ** 2 - dz ** 2)) * Math.cos(t.roll),
+        t.y + Math.sqrt(Math.max(0, 81.7 ** 2 - dz ** 2)) * Math.cos(t.roll),
       )
     }
     hips.position.y = clamp(
@@ -429,9 +444,7 @@ export class Actor {
     const pistol = this.weapon === 1
     const cycle = (time + (pistol ? 4 : 0)) % 10
     const reload =
-      cycle >= 6 && cycle <= 8
-        ? Math.sin(((cycle - 6) * Math.PI) / 2) ** 2
-        : 0
+      cycle >= 6 && cycle <= 8 ? Math.sin(((cycle - 6) * Math.PI) / 2) ** 2 : 0
     const shot =
       cycle < 0.5 ? Math.exp(-(cycle % (pistol ? 0.25 : 0.1)) * 25) : 0
     const transition = clamp(reload * 2.35)
@@ -485,6 +498,7 @@ export class Actor {
         this.node(s + 'Boot').rotation.y = side * 0.19
       }
     if (this.local) return
+    this.syncBodyCollision(duck)
     this.model.updateMatrixWorld(true)
     for (const { node, offset, collider } of this.parts) {
       const q = node.getWorldQuaternion(new T.Quaternion())
@@ -499,11 +513,11 @@ export class Actor {
   damage(part: Part, amount: number, dir: T.Vector3) {
     if (this.hp <= 0 || this.local) return
     this.hp -= Math.round(
-      amount *
-        (part.zone === 'Голова' ? 4 : part.zone === 'Корпус' ? 1 : 0.72),
+      amount * (part.zone === 'Голова' ? 4 : part.zone === 'Корпус' ? 1 : 0.72),
     )
     this.hurt = 1
     if (this.hp > 0) return
+    this.bodyCollider?.setEnabled(false)
     this.gun.visible = false
     for (const p of this.parts) {
       const c = p.collider
@@ -517,7 +531,22 @@ export class Actor {
           .setAdditionalSolverIterations(p.node.name === 'hips' ? 3 : 0),
       )
       this.world.createCollider(
-        R.ColliderDesc.capsule(c.halfHeight(), c.radius())
+        R.ColliderDesc.capsule(
+          p.node.name === 'head'
+            ? this.weapon === 1
+              ? 0.04
+              : 0.06
+            : p.node.name === 'spine'
+              ? 0.06
+              : c.halfHeight(),
+          p.node.name === 'head'
+            ? this.weapon === 1
+              ? 0.157
+              : 0.13
+            : p.node.name === 'spine'
+              ? 0.22
+              : c.radius(),
+        )
           .setMass(
             p.node.name === 'hips'
               ? 12
@@ -539,11 +568,67 @@ export class Actor {
         b,
       )
       p.body = b
+      if (p.node.name.endsWith('Shin')) {
+        // Boots stay attached to the shin during ragdoll. Fit their visible
+        // toe/sole extent rather than allowing it to sink through the floor.
+        const boot = this.node(p.node.name.replace('Shin', 'Boot'))
+        const inv = new T.Quaternion().copy(b.rotation()).invert()
+        const offset = boot
+          .localToWorld(new V(0, -2.0, 5))
+          .sub(b.translation())
+          .applyQuaternion(inv)
+        const rot = inv
+          .clone()
+          .multiply(boot.getWorldQuaternion(new T.Quaternion()))
+          .multiply(
+            new T.Quaternion().setFromAxisAngle(new V(1, 0, 0), Math.PI / 2),
+          )
+        this.world.createCollider(
+          R.ColliderDesc.capsule(0.066, 0.078)
+            .setTranslation(...offset.toArray())
+            .setRotation(rot)
+            .setMass(0)
+            .setFriction(0.78)
+            .setRestitution(0.01)
+            .setCollisionGroups(0x00020001),
+          b,
+        )
+      }
       const parent = this.parts.find((a) => a.node === p.node.parent)
       if (parent?.body)
         jointFor(this.world, parent, p, p.node.getWorldPosition(new V()))
       if (part === p) b.applyImpulse(dir.clone().multiplyScalar(23), true)
     }
+    // Gloves are normally attached to the held model. Preserve them on the
+    // fallen character when that model becomes hidden.
+    this.model.updateMatrixWorld(true)
+    this.droppedHands = this.hands.map((hand, i) => {
+      const fore = this.parts.find(
+        (p) => p.node.name === (i === 0 ? 'LFore' : 'RFore'),
+      )!
+      const body = fore.body!
+      const inv = new T.Quaternion().copy(body.rotation()).invert()
+      const offset = hand
+        .getWorldPosition(new V())
+        .sub(body.translation())
+        .applyQuaternion(inv)
+      const rotation = inv
+        .clone()
+        .multiply(hand.getWorldQuaternion(new T.Quaternion()))
+      const homePosition = hand.position.clone(),
+        homeRotation = hand.quaternion.clone(),
+        homeScale = hand.scale.clone()
+      this.model.attach(hand)
+      return {
+        hand,
+        fore,
+        offset,
+        rotation,
+        homePosition,
+        homeRotation,
+        homeScale,
+      }
+    })
   }
   follow() {
     for (const p of this.parts) {
@@ -558,8 +643,30 @@ export class Actor {
       )
       p.node.updateMatrixWorld()
     }
+    if (this.droppedHands.length) {
+      const inverse = this.model.getWorldQuaternion(new T.Quaternion()).invert()
+      for (const { hand, fore, offset, rotation } of this.droppedHands) {
+        const body = fore.body!,
+          q = new T.Quaternion().copy(body.rotation())
+        hand.position.copy(
+          this.model.worldToLocal(
+            offset.clone().applyQuaternion(q).add(body.translation()),
+          ),
+        )
+        hand.quaternion.copy(inverse).multiply(q).multiply(rotation)
+        hand.updateMatrixWorld(true)
+      }
+    }
   }
   reset() {
+    for (const { hand, homePosition, homeRotation, homeScale } of this
+      .droppedHands) {
+      this.gun.add(hand)
+      hand.position.copy(homePosition)
+      hand.quaternion.copy(homeRotation)
+      hand.scale.copy(homeScale)
+    }
+    this.droppedHands.length = 0
     for (const p of this.parts) {
       if (p.body) this.world.removeRigidBody(p.body)
       p.node.position.copy(p.rest)

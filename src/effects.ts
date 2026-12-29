@@ -64,6 +64,22 @@ export class Effects {
       return m
     })
   }
+  // A new round must not keep debris or active physics from the previous one.
+  // Reuse the fixed pools instead of allocating resources on every reset.
+  reset() {
+    this.index = this.mark = this.shell = 0
+    for (const s of this.shells) {
+      s.life = 0
+      s.mesh.visible = false
+      s.body.setEnabled(false)
+    }
+    for (const p of this.dust) {
+      p.life = 0
+      p.v.set(0, 0, 0)
+      p.mesh.visible = false
+    }
+    for (const m of this.marks) m.visible = false
+  }
   eject(cam: T.Camera) {
     const s = this.shells[this.shell++ % this.shells.length]
     s.body.setEnabled(true)

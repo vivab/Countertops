@@ -1,3 +1,5 @@
+import { qasrFloorAt, qasrLineClear, qasrPointClear } from './qasr-layout'
+
 export type QasrTeam = 0 | 1 // 0 = CT, 1 = T
 export type QasrPhase = 'buy' | 'live' | 'planted' | 'round-end' | 'match-end'
 export type QasrSite = 'a' | 'b'
@@ -14,9 +16,27 @@ export interface QasrParticipant {
   team: QasrTeam
   x: number
   z: number
+  // Feet-level world Y; omitted by older consumers of the abstract state.
+  y?: number
   alive: boolean
   interact: boolean
 }
+/** A local spectator can only observe living members of their own team. */
+export function chooseSpectator<T extends {
+  id: string | number
+  team: QasrTeam
+  alive: boolean
+}>(roster: readonly T[], team: QasrTeam, current: string | number | null, advance = false): T | null {
+  const allies = roster.filter((p) => p.team === team)
+  const index = allies.findIndex((p) => p.id === current)
+  if (index >= 0 && allies[index].alive && !advance) return allies[index]
+  for (let i = 1; i <= allies.length; i++) {
+    const candidate = allies[(index + i) % allies.length]
+    if (candidate.alive) return candidate
+  }
+  return null
+}
+
 export interface QasrObjective {
   site: QasrSite
   x: number
@@ -46,6 +66,13 @@ const side = (t: QasrTeam) => (t === 0 ? 'CT' : 'T')
 const sideZone = (t: QasrTeam) => (t === 0 ? 'ct' : 't')
 const inside = (p: { x: number; z: number }, zone: { x: number; z: number; radius: number }) =>
   Math.hypot(p.x - zone.x, p.z - zone.z) <= zone.radius
+
+// The marker and bots use the shared walkable floor, not the top of furniture.
+const interactionFloor = (p: QasrParticipant): number | null => {
+  const floor = qasrFloorAt(p.x, p.z)
+  if (p.y !== undefined && (!Number.isFinite(p.y) || Math.abs(p.y - floor) > 0.25)) return null
+  return qasrPointClear(p.x, p.z, floor) ? floor : null
+}
 
 /**
  * Offline fictional arena rules. The objective, credits and progress are
@@ -89,11 +116,19 @@ export class QasrMatch {
     if (!p.alive) return null
     if (this.phase === 'live' && p.team === 1) {
       const site = this.zones.find((z) => (z.id === 'a' || z.id === 'b') && inside(p, z))
-      if (site && (site.id === 'a' || site.id === 'b')) return { kind: 'plant', site: site.id }
+      if (site && (site.id === 'a' || site.id === 'b') && interactionFloor(p) !== null)
+        return { kind: 'plant', site: site.id }
     }
     if (this.phase === 'planted' && p.team === 0 && this.objective &&
-        inside(p, { ...this.objective, radius: QASR_RULES.interactRadius }))
-      return { kind: 'defuse', site: this.objective.site }
+        inside(p, { ...this.objective, radius: QASR_RULES.interactRadius })) {
+      const floor = interactionFloor(p)
+      const targetFloor = qasrFloorAt(this.objective.x, this.objective.z)
+      if (floor !== null && Math.abs(floor - targetFloor) <= 0.25 &&
+          qasrLineClear(
+            { x: p.x, y: floor + 0.65, z: p.z },
+            { x: this.objective.x, y: targetFloor + 0.4, z: this.objective.z },
+          )) return { kind: 'defuse', site: this.objective.site }
+    }
     return null
   }
   canInteract(player: QasrParticipant) {
