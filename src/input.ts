@@ -59,6 +59,18 @@ export class Controls {
     this.x = this.y = this.dx = this.dy = 0
     el('stick').firstElementChild!.removeAttribute('style')
   }
+  updateReloadButton(reload: boolean, busy: boolean) {
+    const button = el('reload')
+    const icon = reload ? 'reload' : 'inspect'
+    const label = reload ? 'Перезарядка' : 'Осмотр'
+    if (button.dataset.icon !== icon) {
+      button.dataset.icon = icon
+      button.querySelector('path')?.setAttribute('d', icons[icon])
+    }
+    if (button.getAttribute('aria-label') !== label)
+      button.setAttribute('aria-label', label)
+    button.classList.toggle('active', busy)
+  }
   constructor(canvas: HTMLCanvasElement) {
     const pointers = new Map<number, string>()
     const points = new Map<number, PointerEvent>()
@@ -130,9 +142,8 @@ export class Controls {
       ['fire', 1.42, 2.1, 1.56],
       ['jump', 0, 3.54, 1.14],
       ['duck', 0, 1.96, 1.14],
-      ['reload', 0.2, 0.56, 1],
+      ['reload', 0.2, 0.56, 1.14],
       ['alt', 3.24, 1.54, 1],
-      ['inspect', 1.65, 0.56, 1],
       ['slow', 0.1, 4.7, 1],
     ] as const) {
       const b = document.createElement('button')

@@ -11,6 +11,98 @@ type Part = {
   zone: string
   body?: R.RigidBody
 }
+// Keep the physical skeleton articulated without unlimited spherical folding.
+function jointFor(
+  world: R.World,
+  parent: Part,
+  child: Part,
+  anchor: T.Vector3,
+) {
+  const a = parent.body!,
+    b = child.body!
+  const qa = new T.Quaternion().copy(a.rotation())
+  const qb = new T.Quaternion().copy(b.rotation())
+  const localA = anchor
+    .clone()
+    .sub(a.translation())
+    .applyQuaternion(qa.clone().invert())
+  const localB = anchor
+    .clone()
+    .sub(b.translation())
+    .applyQuaternion(qb.clone().invert())
+  const name = child.node.name
+  if (name === 'spine' || name === 'head' || name.endsWith('Thigh')) {
+    // Preserve the animated yaw and roll when constructing the hinge.
+    const relative = new T.Euler().setFromQuaternion(
+      qa.clone().invert().multiply(qb),
+      'XYZ',
+    )
+    const frame2 = new T.Quaternion()
+      .setFromEuler(new T.Euler(0, relative.y, relative.z))
+      .invert()
+    const axis1 = new V(1, 0, 0)
+    const axis2 = axis1.clone().applyQuaternion(frame2)
+    const joint = world.createImpulseJoint(
+      R.JointData.revoluteWithAxes(localA, localB, axis1, axis2),
+      a,
+      b,
+      true,
+    ) as R.RevoluteImpulseJoint
+    joint.setLocalFrame1(localA, new T.Quaternion())
+    joint.setLocalFrame2(localB, frame2)
+    const isThigh = name.endsWith('Thigh')
+    joint.setLimits(isThigh ? -1.05 : -0.48, isThigh ? 0.72 : 0.55)
+    joint.configureMotorModel(R.MotorModel.AccelerationBased)
+    joint.configureMotorPosition(
+      isThigh ? -0.14 : 0.02,
+      isThigh ? 14 : 25,
+      isThigh ? 5 : 6,
+    )
+    joint.setContactsEnabled(false)
+    return
+  }
+  if (
+    name.endsWith('Shin') ||
+    name.endsWith('Fore') ||
+    name.endsWith('Arm')
+  ) {
+    // Preserve the animated arm's rotation plane.
+    const relative = qa.clone().invert().multiply(qb)
+    if (relative.w < 0)
+      relative.set(-relative.x, -relative.y, -relative.z, -relative.w)
+    const axis = name.endsWith('Shin')
+      ? new V(1, 0, 0)
+      : new V(relative.x, relative.y, relative.z)
+    if (axis.lengthSq() < 1e-8) axis.set(1, 0, 0)
+    axis.normalize()
+    const joint = world.createImpulseJoint(
+      R.JointData.revolute(localA, localB, axis),
+      a,
+      b,
+      true,
+    ) as R.RevoluteImpulseJoint
+    const shin = name.endsWith('Shin'),
+      arm = name.endsWith('Arm')
+    joint.setLimits(
+      shin ? -0.07 : arm ? -0.22 : -0.04,
+      shin ? 1.65 : arm ? 1.95 : 2.15,
+    )
+    joint.configureMotorModel(R.MotorModel.AccelerationBased)
+    joint.configureMotorPosition(
+      shin ? 0.25 : arm ? 0.32 : 0.68,
+      shin ? 12 : arm ? 5 : 7,
+      4,
+    )
+    joint.setContactsEnabled(false)
+    return
+  }
+  world.createImpulseJoint(
+    R.JointData.spherical(localA, localB),
+    a,
+    b,
+    true,
+  )
+}
 export class Actor {
   details: T.Mesh[] = []
   model: T.Object3D
@@ -172,7 +264,9 @@ export class Actor {
     const pistol = this.weapon === 1
     const cycle = (time + (pistol ? 4 : 0)) % 10
     const reload =
-      cycle >= 6 && cycle <= 8 ? Math.sin(((cycle - 6) * Math.PI) / 2) ** 2 : 0
+      cycle >= 6 && cycle <= 8
+        ? Math.sin(((cycle - 6) * Math.PI) / 2) ** 2
+        : 0
     const shot =
       cycle < 0.5 ? Math.exp(-(cycle % (pistol ? 0.25 : 0.1)) * 25) : 0
     const transition = clamp(reload * 2.35)
@@ -237,8 +331,10 @@ export class Actor {
     }
   }
   damage(part: Part, amount: number, dir: T.Vector3) {
+    if (this.hp <= 0 || this.local) return
     this.hp -= Math.round(
-      amount * (part.zone === 'Голова' ? 4 : part.zone === 'Корпус' ? 1 : 0.72),
+      amount *
+        (part.zone === 'Голова' ? 4 : part.zone === 'Корпус' ? 1 : 0.72),
     )
     this.hurt = 1
     if (this.hp > 0) return
@@ -250,30 +346,36 @@ export class Actor {
         R.RigidBodyDesc.dynamic()
           .setRotation(c.rotation())
           .setTranslation(...new V().copy(c.translation()).toArray())
-          .setAngularDamping(1.7),
+          .setAngularDamping(2.4)
+          .setLinearDamping(0.35)
+          .setAdditionalSolverIterations(p.node.name === 'hips' ? 3 : 0),
       )
       this.world.createCollider(
         R.ColliderDesc.capsule(c.halfHeight(), c.radius())
-          .setMass(5)
+          .setMass(
+            p.node.name === 'hips'
+              ? 12
+              : p.node.name === 'spine'
+                ? 17
+                : p.node.name === 'head'
+                  ? 4.5
+                  : p.node.name.endsWith('Thigh')
+                    ? 7
+                    : p.node.name.endsWith('Shin')
+                      ? 4
+                      : p.node.name.endsWith('Arm')
+                        ? 2.5
+                        : 1.5,
+          )
+          .setFriction(0.78)
+          .setRestitution(0.01)
           .setCollisionGroups(0x00020001),
         b,
       )
       p.body = b
       const parent = this.parts.find((a) => a.node === p.node.parent)
-      if (parent?.body) {
-        const pos = p.node.getWorldPosition(new V())
-        const local = pos
-          .sub(parent.body.translation())
-          .applyQuaternion(
-            new T.Quaternion().copy(parent.body.rotation()).invert(),
-          )
-        this.world.createImpulseJoint(
-          R.JointData.spherical(local, new V(0, -p.offset, 0)),
-          parent.body,
-          b,
-          true,
-        )
-      }
+      if (parent?.body)
+        jointFor(this.world, parent, p, p.node.getWorldPosition(new V()))
       if (part === p) b.applyImpulse(dir.clone().multiplyScalar(23), true)
     }
   }

@@ -4,9 +4,9 @@ import { Arsenal, clamp } from './simulation'
 type Pose = [number, number, number, number, number, number]
 type Key = [number, ...Pose]
 const rest: Pose[] = [
-  [19.4, -11.2, -27, 0.008, -0.012, -0.045],
-  [15.4, -6.6, -34, 0.012, -0.025, -0.045],
-  [19.7, -13.1, -37, 0.343, 0.98, 2.56],
+  [17.6, -11.2, -29.8, 0.008, -0.045, -0.058],
+  [14.4, -6.1, -35.6, 0.012, -0.025, -0.048],
+  [19.7, -12.8, -38, 0.343, 0.98, 2.56],
 ]
 const inspect: Key[][] = [
   [
@@ -89,17 +89,40 @@ export function pose(w: Arsenal): Pose {
             : undefined
   const home = rest[i]
   if (!keys) return home
-  let a: Key = [0, ...home],
-    b: Key = [1, ...home]
-  for (const key of keys) {
-    if (t < key[0]) {
-      b = key
-      break
-    }
-    a = key
+  // Ease in and out at the action endpoints, but do not stop at each
+  // intermediate key. Monotone Hermite tangents keep the view in its authored
+  // envelope (no overshoot or abrupt velocity discontinuity between keys).
+  const curve: Key[] =
+    keys[0]?.[0] === 0
+      ? [...keys, [1, ...home]]
+      : [[0, ...home], ...keys, [1, ...home]]
+  const slope = (n: number, j: number) => {
+    if (n === 0 || n === curve.length - 1) return 0
+    const a = curve[n - 1],
+      b = curve[n],
+      c = curve[n + 1]
+    const left = (b[j] - a[j]) / (b[0] - a[0])
+    const right = (c[j] - b[j]) / (c[0] - b[0])
+    return left * right > 0 ? (2 * left * right) / (left + right) : 0
   }
-  const u = clamp((t - a[0]) / (b[0] - a[0]))
-  return home.map(
-    (_, j) => a[j + 1] + (b[j + 1] - a[j + 1]) * u * u * (3 - 2 * u),
-  ) as Pose
+  const n = Math.min(
+    curve.length - 2,
+    Math.max(0, curve.findIndex((key) => key[0] > t) - 1),
+  )
+  const segment = t >= 1 ? curve.length - 2 : n
+  const a = curve[segment],
+    b = curve[segment + 1]
+  const d = b[0] - a[0]
+  const u = clamp((t - a[0]) / d)
+  const u2 = u * u,
+    u3 = u2 * u
+  return home.map((_, j) => {
+    const axis = j + 1
+    return (
+      (2 * u3 - 3 * u2 + 1) * a[axis] +
+      (u3 - 2 * u2 + u) * d * slope(segment, axis) +
+      (-2 * u3 + 3 * u2) * b[axis] +
+      (u3 - u2) * d * slope(segment + 1, axis)
+    )
+  }) as Pose
 }

@@ -40,13 +40,24 @@ function finger(p: Obj, name: string, r: number, path: number[][]) {
     const radius =
       r *
       (1 - (0.18 * i) / n) *
-      (i === n ? 0.05 : i === n - 1 ? 0.69 : i % 8 === 0 ? 0.91 : 1)
+      (i === n
+        ? 0.06
+        : i === n - 1
+          ? 0.62
+          : i === n - 2
+            ? 0.87
+            : i % 8 === 0
+              ? 0.94
+              : 1)
     for (let a = 0; a < 12; a++) {
       const ang = (a * Math.PI) / 6
       const pt = curve
         .getPoint(i / n)
         .addScaledVector(frames.normals[i], radius * Math.cos(ang))
-        .addScaledVector(frames.binormals[i], radius * Math.sin(ang))
+        .addScaledVector(
+          frames.binormals[i],
+          radius * Math.sin(ang) * 0.89,
+        )
       v.push(...pt.toArray())
       uv.push(a / 12, i / n)
       si.push(k, Math.min(k + 1, pts.length - 1), 0, 0)
@@ -117,8 +128,8 @@ function knifeHands(p: Obj, left: boolean) {
       finger(p, 'digit' + i, 1.03 - i * 0.06, [
         [x, -0.12, -4],
         [x + s * 0.52, -0.24, -4 - len * 0.41],
-        [x + s, -0.74 - i * 0.79, -4 - len * 0.76],
-        [x + s, -1.11 - i * 1.19, -4 - len * 0.88 + i * 0.35],
+        [x + s, -0.87 - i * 0.84, -4 - len * 0.74],
+        [x + s * 0.96, -1.53 - i * 1.24, -4 - len * 0.88 + i * 0.38],
       ])
       guard(palm, x * 0.93, 1.41, -3.6, -x * 0.07)
       line(
@@ -138,8 +149,17 @@ function knifeHands(p: Obj, left: boolean) {
     ])
     box(palm, rubber, 0, 2.02, 0.58, 5.48, 0.46, 3.45, 0.21)
     for (let i = -1; i <= 1; i++)
-      box(palm, cloth, i * 1.35, 2.27, 0.58, 0.94, 0.18, 2.6, 0.08).rotation.y =
-        -0.2
+      box(
+        palm,
+        cloth,
+        i * 1.35,
+        2.27,
+        0.58,
+        0.94,
+        0.18,
+        2.6,
+        0.08,
+      ).rotation.y = -0.2
   } else {
     // Reinforced metacarpal panel on the back of the knife glove.
     along(palm, leather, 0, [
@@ -290,7 +310,8 @@ export function hand(p: Obj, left: boolean, id: number) {
         [3.16, -2.16, z],
         [3.1, 0.56 - i * 0.37, z - 0.35],
       ])
-      box(base, rubber, -4.61, -2, z, 1.55, 3.35, 1.87, 0.75).rotation.z = -0.42
+      box(base, rubber, -4.61, -2, z, 1.55, 3.35, 1.87, 0.75).rotation.z =
+        -0.42
     }
     for (let i = 0; i < 4; i++) {
       const z = i * 2.08 - 3.15
@@ -308,7 +329,14 @@ export function hand(p: Obj, left: boolean, id: number) {
         ).rotation.z = -0.42
       }
     }
-    line(base, thread, 0.062, [-5, -1, 4], [-5.21, -0.37, 0], [-4.7, -0.09, -4])
+    line(
+      base,
+      thread,
+      0.062,
+      [-5, -1, 4],
+      [-5.21, -0.37, 0],
+      [-4.7, -0.09, -4],
+    )
   } else {
     loft(
       base,
@@ -352,7 +380,8 @@ export function hand(p: Obj, left: boolean, id: number) {
       [-2.84, 2.95, 1.38],
       [-2.94, 2.86, -2.26],
     ])
-    for (let i = 0; i < 4; i++) guard(base, 4.44, 2.7 - i * 1.94, -0.77, -1.6)
+    for (let i = 0; i < 4; i++)
+      guard(base, 4.44, 2.7 - i * 1.94, -0.77, -1.6)
     return
   }
   along(base, leather, -2, [
@@ -391,7 +420,17 @@ export function sleeve(p: Obj) {
   for (const s of [-1, 1]) {
     box(p, rubber, s * 3.23, 2.31, 0, 0.91, 4.14, 3.11, 0.43)
     for (let i = 0; i < 9; i++)
-      box(p, leather, s * 3.69, 0.75 + i * 0.38, 0, 0.09, 0.16, 2.63, 0.045)
+      box(
+        p,
+        leather,
+        s * 3.69,
+        0.75 + i * 0.38,
+        0,
+        0.09,
+        0.16,
+        2.63,
+        0.045,
+      )
   }
   loft(
     p,

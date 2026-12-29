@@ -61,6 +61,17 @@ const fire = await center('#fire'),
   stick = await center('#stick')
 const touch = (type, touchPoints) =>
   session.send('Input.dispatchTouchEvent', { type, touchPoints })
+assert.equal(await page.locator('#inspect').count(), 0)
+assert.equal(await page.locator('#reload').getAttribute('data-icon'), 'inspect')
+const reload = await center('#reload')
+await touch('touchStart', [{ ...reload, id: 0 }])
+await touch('touchEnd', [])
+await run(1)
+assert.ok(await page.locator('#reload').evaluate((el) => el.classList.contains('active')))
+assert.equal(await page.locator('#rounds').textContent(), '30')
+assert.equal(await page.locator('#bar').evaluate((el) => el.style.width), '0%')
+await run(18) // Let the inspection finish before testing movement and firing.
+assert.equal(await page.locator('#reload').evaluate((el) => el.classList.contains('active')), false)
 const points = [
   { ...stick, id: 0 },
   { x: 500, y: 160, id: 1 },
@@ -79,6 +90,7 @@ assert.match(
   /translate/,
 )
 await touch('touchEnd', [])
+assert.equal(await page.locator('#reload').getAttribute('data-icon'), 'reload')
 await run(6, 'KeyR', 'reload')
 assert.ok(
   (await page.locator('#bar').evaluate((el) => parseFloat(el.style.width))) > 0,
@@ -92,6 +104,10 @@ await touch('touchEnd', [])
 assert.equal(await page.locator('#rounds').textContent(), '9')
 await run(4, 'Digit3', 'knife')
 assert.match(await page.locator('#name').textContent(), /НОЖ/)
+assert.equal(await page.locator('#reload').getAttribute('data-icon'), 'inspect')
+await run(1, 'KeyR')
+assert.ok(await page.locator('#reload').evaluate((el) => el.classList.contains('active')))
+assert.equal(await page.locator('#bar').evaluate((el) => el.style.width), '0%')
 await page.evaluate(() => document.querySelector('#options').click())
 assert.ok(await page.locator('#menu').isVisible())
 await page.evaluate(() => document.querySelector('#reset').click())

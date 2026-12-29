@@ -3,6 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import R from '@dimforge/rapier3d-compat'
 import { Controls, el, menu } from './input'
 import { Player, Arsenal, clamp, step } from './simulation'
+import { canReload, requestWeaponAction } from './weapon-action'
 import { kit, View, V } from './models'
 import { Range } from './range'
 import { Actor } from './actors'
@@ -162,9 +163,10 @@ async function boot() {
     view.kick *= 0.68
     w.tick(step, sound)
     for (let i = 0; i < 3; i++) if (control.take(String(i))) w.switchTo(i)
-    if (control.take('reload')) w.reload()
-    if (control.take('inspect') && !w.action)
-      w.start('inspect', [2.5, 1.95, 1.58][w.slot])
+    const reload = control.take('reload'),
+      inspect = control.take('inspect')
+    // Consume both shortcuts in the same step; contextual R takes priority.
+    if (reload || inspect) requestWeaponAction(w, reload)
     const alt = control.take('alt')
     if (alt && !w.action) {
       if (w.slot === 1) {
@@ -255,6 +257,10 @@ async function boot() {
     text('reserve', w.slot === 2 ? '' : '/ ' + w.mag.reserve)
     text('name', w.gun.name + (w.slot === 1 && w.silencer ? ' · S' : ''))
     el('alt').style.display = w.slot === 0 ? 'none' : ''
+    control.updateReloadButton(
+      canReload(w),
+      w.action === 'reload' || w.action === 'inspect',
+    )
     el('bar').style.width = (w.action === 'reload' ? w.progress * 100 : 0) + '%'
     text('hit', hit > 0 ? '+' : '')
     if (toast <= 0) text('toast', '')

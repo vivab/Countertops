@@ -190,8 +190,12 @@ i:nth-child(4) {
 }
 #mobile,
 #rotate,
+#touch-guide,
 .touch #guide {
   display: none;
+}
+.touch #touch-guide {
+  display: block;
 }
 .touch #mobile {
   display: block;

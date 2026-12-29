@@ -19,3 +19,21 @@ export const grips = [
     trigger: [2.5, 0.4, 3.2],
   },
 ]
+
+// Camera-space forearm endpoints for the three individual viewmodels. The
+// hand anchors above stay shared with the third-person rig; these offsets
+// affect on-screen composition only.
+export const viewElbows = [
+  [
+    [2.5, -34, -18],
+    [26, -25, -10],
+  ],
+  [
+    [7.5, -26, -12],
+    [24, -25, -9],
+  ],
+  [
+    [-24, -23.5, -11],
+    [27, -24, -10],
+  ],
+] as const

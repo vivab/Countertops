@@ -1,5 +1,5 @@
 import { pose } from './motion'
-import { grips } from './grips'
+import { grips, viewElbows } from './grips'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
@@ -94,7 +94,7 @@ export function grain(style: string) {
 export async function kit() {
   const root = (
     await new GLTFLoader().loadAsync(
-      import.meta.env.BASE_URL + 'kit.glb?v=holds4',
+      import.meta.env.BASE_URL + 'kit.glb?v=holds5',
     )
   ).scene
   const metal = grain('metal'),
@@ -127,12 +127,60 @@ export async function kit() {
     m.normalScale.setScalar(m.metalness > 0.3 ? 0.15 : 0.52)
     if (o instanceof T.SkinnedMesh) o.frustumCulled = false
   })
-  return (name: string) => clone(root.children.find((o) => o.name === name)!)
+  return (name: string) =>
+    clone(root.children.find((o) => o.name === name)!)
 }
 export type Kit = Awaited<ReturnType<typeof kit>>
 const wave = (t: number, a: number, b: number) => {
   const s = clamp((t - a) / (b - a))
   return s * s * (3 - 2 * s)
+}
+// A small, soft studio reflection map for the cosmetic first-person pass.
+// This brightens existing surfaces without another real-time light pass or
+// changing the lighting of the map and third-person actors.
+function viewEnvironment() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 256
+  canvas.height = 128
+  const c = canvas.getContext('2d')!
+  const g = c.createLinearGradient(0, 0, 0, 128)
+  g.addColorStop(0, '#d2deee')
+  g.addColorStop(0.35, '#8e9ba8')
+  g.addColorStop(0.57, '#59616b')
+  g.addColorStop(1, '#2b2521')
+  c.fillStyle = g
+  c.fillRect(0, 0, 256, 128)
+  const glow = c.createRadialGradient(65, 34, 7, 65, 34, 57)
+  glow.addColorStop(0, '#ffffff')
+  glow.addColorStop(1, '#dbebff00')
+  c.fillStyle = glow
+  c.fillRect(0, 0, 256, 128)
+  const map = new T.CanvasTexture(canvas)
+  map.colorSpace = T.SRGBColorSpace
+  map.mapping = T.EquirectangularReflectionMapping
+  return map
+}
+
+// Low-amplitude variation restores material definition on small phone screens
+// while avoiding harsh per-pixel sparkle. Each reload uses the same texture.
+function viewSurface(leather: boolean) {
+  return texture((c) => {
+    const a = c.createImageData(256, 256)
+    let seed = 6294
+    for (let y = 0; y < 256; y++)
+      for (let x = 0; x < 256; x++) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+        const noise = seed / 4294967296 - 0.5
+        const broad =
+          Math.sin(x * 0.047 + Math.sin(y * 0.04)) * Math.cos(y * 0.055)
+        const val = leather
+          ? 204 + broad * 9 + noise * 28
+          : 239 + broad * 7 + noise * 8
+        const i = (y * 256 + x) * 4
+        a.data.set([val, val, val, 255], i)
+      }
+    c.putImageData(a, 0, 0)
+  }, 256)
 }
 export class View {
   scene = new T.Scene()
@@ -145,18 +193,27 @@ export class View {
   lagX = 0
   lagY = 0
   team = -1
+  private motionTime = -1
+  private walkBlend = 0
+  private runBlend = 0
+  private landingBlend = 0
+  private up = new V()
+  private right = new V()
+  private forward = new V()
+  private armMatrix = new T.Matrix4()
   flash = new T.PointLight(0xff9d41, 0, 55)
   flare: T.Sprite
   constructor(make: Kit) {
     this.scene.add(this.rig)
-    this.scene.add(new T.HemisphereLight(0xe0edff, 0x76604d, 0.95))
-    const sun = new T.DirectionalLight(0xffedcd, 2.85)
+    this.scene.add(new T.HemisphereLight(0xe0edff, 0x76604d, 0.85))
+    const sun = new T.DirectionalLight(0xfff0df, 2.25)
     sun.position.set(-6, 7, -2)
     this.scene.add(sun)
     const rim = new T.DirectionalLight(0xb9d7ff, 1.08)
     rim.position.set(3, 1, -4)
     this.scene.add(rim)
-    this.scene.environmentIntensity = 0.83
+    this.scene.environment = viewEnvironment()
+    this.scene.environmentIntensity = 0.58
     this.rig.scale.setScalar(0.01)
     this.pieces = [0, 1, 2].map((i) => {
       const gun = make('gun' + i),
@@ -180,12 +237,26 @@ export class View {
     })
     this.arms = [make('sleeve'), make('sleeve')]
     const materials = new Map<T.Material, T.Material>()
+    const skinDetail = viewSurface(false),
+      leatherDetail = viewSurface(true)
     for (const root of [this.rig, ...this.arms])
       root.traverse((o) => {
         if (o instanceof T.Mesh) {
           if (!materials.has(o.material))
             materials.set(o.material, o.material.clone())
           o.material = materials.get(o.material)!
+          if (o.material.name === 'skin') {
+            o.material.map = skinDetail
+            o.material.roughness = 0.78
+            o.material.normalScale.setScalar(0.1)
+          } else if (o.material.name === 'leather') {
+            o.material.map = leatherDetail
+            o.material.roughness = 0.66
+            o.material.normalScale.setScalar(0.22)
+          } else if (o.material.name === 'rubber') {
+            o.material.roughness = 0.84
+            o.material.normalScale.setScalar(0.18)
+          }
           if (o.material.name === 'walnut') {
             o.material.color.set(0x252731)
             o.material.metalness = 0.29
@@ -218,7 +289,8 @@ export class View {
       t = w.progress
     for (const [j, g] of this.pieces.entries())
       g.gun.visible = g.l.visible = g.r.visible = j === i
-    const { gun, l, r, mag, fresh, home, bolt, sil, trigger } = this.pieces[i]
+    const { gun, l, r, mag, fresh, home, bolt, sil, trigger } =
+      this.pieces[i]
     const load = a === 'reload',
       ak = i === 0,
       blade = i === 2
@@ -226,15 +298,28 @@ export class View {
       ? wave(t, 0.03, ak ? 0.23 : 0.19) - wave(t, 0.71, 0.94)
       : 0
     const pull = load ? wave(t, 0.26, 0.45) - wave(t, 0.51, 0.69) : 0
-    const rack = load && w.empty ? wave(t, 0.72, 0.8) - wave(t, 0.89, 0.99) : 0
+    const rack =
+      load && w.empty ? wave(t, 0.72, 0.8) - wave(t, 0.89, 0.99) : 0
     const draw = a === 'draw' ? 1 - wave(t, 0, 0.98) : 0
     const check = a === 'inspect' ? Math.sin(Math.PI * t) ** 2 : 0
-    const slash = a === 'slash' ? Math.sin(Math.PI * Math.pow(t, 0.68)) ** 2 : 0
+    const slash =
+      a === 'slash' ? Math.sin(Math.PI * Math.pow(t, 0.68)) ** 2 : 0
 
-    const bob = clamp(p.speed / 5) * (p.ground ? 1 : 0.2)
-    const run = clamp((p.speed / w.gun.speed - 0.74) * 4)
+    const dt =
+      this.motionTime < 0 ? 1 / 60 : clamp(time - this.motionTime, 0, 0.1)
+    this.motionTime = time
+    const ease = 1 - Math.exp(-10 * dt)
+    this.walkBlend +=
+      (clamp(p.speed / 5) * (p.ground ? 1 : 0.2) - this.walkBlend) * ease
+    this.runBlend +=
+      (clamp((p.speed / w.gun.speed - 0.74) * 4) - this.runBlend) * ease
+    this.landingBlend +=
+      (p.land - this.landingBlend) * (1 - Math.exp(-19 * dt))
+    const bob = this.walkBlend,
+      run = this.runBlend
     const k = this.kick,
-      breath = Math.sin(time * 2.7) * 0.22
+      breath =
+        Math.sin(time * 2.1) * (i === 0 ? 0.16 : i === 1 ? 0.19 : 0.24)
     const [x, y, z, rx, ry, rz] = pose(w)
     const stride = Math.sin(p.phase)
     const pace = blade ? 1.26 : ak ? 0.62 : 0.87
@@ -247,7 +332,7 @@ export class View {
           run * (blade ? 2 : 1.6) +
           k * 1.11 -
           p.duck * 0.76 +
-          p.land * 17 -
+          this.landingBlend * 17 -
           p.vy * 0.31,
         z + k * (ak ? 4.1 : 2.9) + run * (ak ? 2 : 4),
       )
@@ -283,24 +368,26 @@ export class View {
     l.rotation.set(0, 0, 0)
     const inverse = this.rig.quaternion.clone().invert()
     const toRig = (point: T.Vector3) =>
-      point.addScaledVector(this.rig.position, -100).applyQuaternion(inverse)
+      point
+        .addScaledVector(this.rig.position, -100)
+        .applyQuaternion(inverse)
     if (blade) {
       // Keep the off hand in camera space. It retreats independently on contact.
       l.position.copy(
         toRig(
           new V(
-            -19.45 - stride * bob - 5 * slash,
-            -13.7 + breath - 2 * run - 4 * slash - 7 * draw,
-            -36 + slash * 6 + check * 4,
+            -18.9 - stride * bob - 5 * slash,
+            -13.1 + breath - 2 * run - 4 * slash - 7 * draw,
+            -37 + slash * 6 + check * 4,
           ),
         ),
       )
       l.quaternion
         .setFromEuler(
           new T.Euler(
-            0.23 + check * 0.28,
-            -0.58 + stride * 0.05 * bob,
-            0.245 + 0.36 * slash,
+            0.36 + check * 0.24,
+            -0.56 + stride * 0.05 * bob,
+            0.27 + 0.36 * slash,
             'YXZ',
           ),
         )
@@ -333,40 +420,59 @@ export class View {
         .add(h.position)
       const arm = this.arms[j]
       arm.position.copy(wrist)
-      const elbow = toRig(
-        new V(
-          j ? (blade ? 25 : 21) : ak ? 4 : blade ? -23 : 10,
-          j ? -22 : ak ? -36 : -24,
-          ak && !j ? -22 : -10,
-        ),
-      )
+      const elbow = toRig(new V(...viewElbows[i][j]))
       const dir = elbow.sub(wrist)
-      arm.scale.y = clamp(dir.length() / 32, 0.94, 1.57)
-      arm.quaternion.setFromUnitVectors(new V(0, 1, 0), dir.normalize())
+      arm.scale.y = clamp(dir.length() / 32, 0.82, 1.65)
+      // A stable camera-relative lateral axis avoids a sudden roll of the
+      // cuff near vertical poses. Both forearms still start exactly at wrist.
+      this.up.copy(dir).normalize()
+      this.right.set(1, 0, 0).applyQuaternion(inverse)
+      this.right.addScaledVector(this.up, -this.right.dot(this.up))
+      if (this.right.lengthSq() < 0.01) {
+        this.right.set(0, 0, 1).applyQuaternion(inverse)
+        this.right.addScaledVector(this.up, -this.right.dot(this.up))
+      }
+      this.right.normalize()
+      this.forward.crossVectors(this.right, this.up).normalize()
+      arm.quaternion.setFromRotationMatrix(
+        this.armMatrix.makeBasis(this.right, this.up, this.forward),
+      )
       for (let f = 0; f < 4; f++) {
         const joint = h.getObjectByName('digit' + f + '1')!
         joint.rotation.y =
-          j === 0 ? -0.44 * Math.sin(grip * Math.PI) : f === 0 ? k * 0.28 : 0
+          j === 0
+            ? -0.44 * Math.sin(grip * Math.PI)
+            : f === 0
+              ? k * 0.28
+              : 0
         joint.rotation.x =
-          blade && !j ? -0.29 * slash + 0.09 * Math.sin(time * 2.7 + f) : 0
+          blade && !j
+            ? -0.24 * slash + 0.065 * Math.sin(time * 2.1 + f * 0.7)
+            : 0
       }
     }
-    this.flash.position.set(0, ak ? 0 : 0.66, ak ? -65 : w.silencer ? -33 : -18)
+    this.flash.position.set(
+      0,
+      ak ? 0 : 0.66,
+      ak ? -65 : w.silencer ? -33 : -18,
+    )
     this.flare.position.copy(this.flash.position)
     this.flare.visible = k > 0.63 && !blade
     this.flash.intensity = this.flare.visible ? 220 * k : 0
     this.flare.scale.setScalar(i === 1 && w.silencer ? 5 : 21 * k)
     this.rig.updateMatrixWorld()
-    this.smokePoint.copy(this.flash.position).applyMatrix4(this.rig.matrixWorld)
+    this.smokePoint
+      .copy(this.flash.position)
+      .applyMatrix4(this.rig.matrixWorld)
     if (this.team === team) return
     this.team = team
     this.scene.traverse((o) => {
       if (o instanceof T.Mesh) {
         const m = o.material
 
-        if (m.name === 'skin') m.color.set(team ? 0x995f42 : 0xad7455)
+        if (m.name === 'skin') m.color.set(team ? 0x9d694d : 0xb47e63)
         if (m.name === 'fabric') m.color.set(team ? 0x8e816b : 0x1e2c39)
-        if (m.name === 'leather') m.color.set(team ? 0x332f29 : 0x333539)
+        if (m.name === 'leather') m.color.set(team ? 0x39352f : 0x343b43)
       }
     })
   }

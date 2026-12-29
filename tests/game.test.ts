@@ -3,6 +3,7 @@ import { test, before } from 'node:test'
 import assert from 'node:assert/strict'
 import R from '@dimforge/rapier3d-compat'
 import { Arsenal, Player, step } from '../src/simulation'
+import { canReload, requestWeaponAction } from '../src/weapon-action'
 before(async () => {
   await R.init()
 })
@@ -42,6 +43,67 @@ test('switch cancels reload, single shot, spread and recovery', () => {
   assert.equal(w.fire()?.damage, 34)
   for (let i = 0; i < 60; i++) w.tick(step, () => {})
   assert.equal(w.spread(0, 0, true), before)
+})
+test('contextual reload/inspect chooses the correct action and preserves ammunition', () => {
+  for (const slot of [0, 1, 2]) {
+    const w = new Arsenal()
+    w.slot = slot
+    w.action = ''
+    const before = { ...w.mag }
+    assert.equal(canReload(w), false)
+    requestWeaponAction(w)
+    assert.equal(w.action, 'inspect')
+    assert.equal(w.duration, [2.5, 1.95, 1.58][slot])
+    w.tick(w.duration, () => {})
+    assert.equal(w.action, '')
+    assert.deepEqual(w.mag, before)
+
+    if (slot !== 2) {
+      w.mag.ammo--
+      assert.equal(canReload(w), true)
+      requestWeaponAction(w)
+      assert.equal(w.action, 'reload')
+      const reserve = w.mag.reserve
+      w.tick(w.gun.reload, () => {})
+      assert.equal(w.mag.ammo, w.gun.capacity)
+      assert.equal(w.mag.reserve, reserve - 1)
+
+      for (const ammo of [w.gun.capacity - 1, 0]) {
+        w.mag.ammo = ammo
+        w.mag.reserve = 0
+        assert.equal(canReload(w), false)
+        requestWeaponAction(w)
+        assert.equal(w.action, 'inspect')
+        w.tick(w.duration, () => {})
+        assert.deepEqual(w.mag, { ammo, reserve: 0 })
+      }
+
+      w.mag.reserve = 1
+      assert.equal(canReload(w), true)
+      requestWeaponAction(w)
+      assert.equal(w.action, 'reload')
+      w.tick(w.duration, () => {})
+      assert.deepEqual(w.mag, { ammo: 1, reserve: 0 })
+    }
+  }
+})
+test('contextual control never restarts draw, inspect, reload or other active animation', () => {
+  const w = new Arsenal()
+  w.mag.ammo--
+  for (const action of ['draw', 'inspect', 'reload', 'strike']) {
+    w.start(action, 1)
+    w.tick(0.1, () => {})
+    const duration = w.duration,
+      elapsed = w.elapsed
+    for (const reload of [true, false]) requestWeaponAction(w, reload)
+    assert.equal(w.action, action)
+    assert.equal(w.duration, duration)
+    assert.equal(w.elapsed, elapsed)
+  }
+  w.action = ''
+  // The optional keyboard inspection shortcut retains its previous behavior.
+  requestWeaponAction(w, false)
+  assert.equal(w.action, 'inspect')
 })
 function course() {
   const world = new R.World({ x: 0, y: -9.81, z: 0 })
@@ -242,11 +304,133 @@ test('weapon landmarks stay below sight and match landscape reference framing', 
         (point.x * 0.5 * aspect * scale) /
           (1280 / 588) /
           Math.tan((57 * Math.PI) / 360)
-      const v = 0.5 - (point.y * 0.5 * scale) / Math.tan((57 * Math.PI) / 360)
+      const v =
+        0.5 - (point.y * 0.5 * scale) / Math.tan((57 * Math.PI) / 360)
       assert.ok(
-        Math.abs(u - referenceX) < 0.025 && Math.abs(v - referenceY) < 0.025,
+        Math.abs(u - referenceX) < 0.025 &&
+          Math.abs(v - referenceY) < 0.025,
         JSON.stringify({ slot, u, v }),
       )
+    }
+  }
+})
+
+test('ragdoll stays articulated through falls, settles and resets', async () => {
+  const { Actor } = await import('../src/actors')
+  const { Scene, Vector3, Quaternion } = await import('three')
+  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
+  const { readFileSync } = await import('node:fs')
+  const model = (
+    await new GLTFLoader().parseAsync(
+      Uint8Array.from(readFileSync('public/kit.glb')).buffer,
+      '',
+    )
+  ).scene
+  model.traverse((o) => {
+    if (o.userData.name) o.name = o.userData.name
+  })
+  const cases = [
+    {
+      ct: false,
+      time: 0,
+      walk: 0,
+      duck: 0,
+      air: 0,
+      yaw: 0,
+      dir: [0, 0, -1],
+    },
+    {
+      ct: true,
+      time: 7,
+      walk: 0,
+      duck: 0,
+      air: 0,
+      yaw: 1.3,
+      dir: [1, 0, 0],
+    },
+    {
+      ct: false,
+      time: 1,
+      walk: 1,
+      duck: 0.5,
+      air: 0,
+      yaw: 0.8,
+      dir: [0, 0, 1],
+    },
+    {
+      ct: true,
+      time: 2,
+      walk: 1,
+      duck: 0,
+      air: 0.8,
+      yaw: 2.1,
+      dir: [-1, 0, 0],
+    },
+  ]
+  for (const c of cases) {
+    const world = new R.World({ x: 0, y: -9.81, z: 0 })
+    try {
+      world.createCollider(
+        R.ColliderDesc.cuboid(10, 0.25, 10).setTranslation(0, -0.25, 0),
+      )
+      const a = new Actor(
+        (name) => model.getObjectByName(name)!.clone(),
+        new Scene(),
+        world,
+        c.ct,
+        0,
+        0,
+      )
+      for (let cycle = 0; cycle < 2; cycle++) {
+        a.model.rotation.y = c.yaw
+        a.model.position.y = c.air * 0.84
+        a.pose(c.time, c.walk, 1, c.duck, c.air)
+        const body = a.parts.find((p) => p.node.name === 'spine')!
+        const direction = new Vector3().fromArray(c.dir)
+        a.damage(body, 200, direction)
+        a.damage(body, 200, direction)
+        assert.equal(world.bodies.len(), 11)
+        assert.equal(world.impulseJoints.len(), 10)
+        assert.equal(world.colliders.len(), 23)
+        for (let i = 0; i < 240; i++) {
+          world.step()
+          a.follow()
+          assert.ok(
+            a.node('spine').quaternion.angleTo(new Quaternion()) < 0.95,
+          )
+          assert.ok(
+            a.node('head').quaternion.angleTo(new Quaternion()) < 0.95,
+          )
+          for (const p of a.parts) {
+            const xyz = p.body!.translation()
+            assert.ok([xyz.x, xyz.y, xyz.z].every(Number.isFinite))
+          }
+        }
+        const centers = a.parts.map((p) =>
+          new Vector3().copy(p.body!.translation()),
+        )
+        const extent = Math.max(
+          ...centers.flatMap((p) => centers.map((q) => p.distanceTo(q))),
+        )
+        assert.ok(extent > 1.15, 'ragdoll compacted: ' + extent)
+        assert.ok(
+          a
+            .node('head')
+            .getWorldPosition(new Vector3())
+            .distanceTo(a.node('hips').getWorldPosition(new Vector3())) >
+            0.52,
+        )
+        assert.ok(centers[2].y < 0.5)
+        a.reset()
+        world.step()
+        assert.equal(a.hp, 100)
+        assert.equal(world.bodies.len(), 0)
+        assert.equal(world.impulseJoints.len(), 0)
+        assert.equal(world.colliders.len(), 12)
+        assert.ok(a.parts.every((p) => p.collider.isEnabled()))
+      }
+    } finally {
+      world.free()
     }
   }
 })
