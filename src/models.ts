@@ -1,3 +1,5 @@
+import { pose } from './motion'
+import { grips } from './grips'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
@@ -53,7 +55,9 @@ export function grain(style: string) {
 }
 export async function kit() {
   const root = (
-    await new GLTFLoader().loadAsync(import.meta.env.BASE_URL + 'kit.glb')
+    await new GLTFLoader().loadAsync(
+      import.meta.env.BASE_URL + 'kit.glb?v=grips2',
+    )
   ).scene
   const metal = grain('metal'),
     fabric = grain('cloth'),
@@ -163,62 +167,43 @@ export class View {
     const load = a === 'reload',
       ak = i === 0,
       blade = i === 2
-    const grip = load ? wave(t, 0.03, 0.23) - wave(t, 0.71, 0.94) : 0
+    const grip = load
+      ? wave(t, 0.03, ak ? 0.23 : 0.19) - wave(t, 0.71, 0.94)
+      : 0
     const pull = load ? wave(t, 0.26, 0.45) - wave(t, 0.51, 0.69) : 0
     const rack = load && w.empty ? wave(t, 0.72, 0.8) - wave(t, 0.89, 0.99) : 0
     const draw = a === 'draw' ? 1 - wave(t, 0, 0.98) : 0
     const check = a === 'inspect' ? Math.sin(Math.PI * t) ** 2 : 0
     const slash = a === 'slash' ? Math.sin(Math.PI * Math.pow(t, 0.68)) ** 2 : 0
-    const swing = slash * (w.strike === 0 ? -1 : 1)
+
     const bob = clamp(p.speed / 5) * (p.ground ? 1 : 0.2)
     const run = clamp((p.speed / w.gun.speed - 0.74) * 4)
     const k = this.kick,
       breath = Math.sin(time * 2.7) * 0.22
-    this.rig.position.set(
-      (ak ? 14 : blade ? 19 : 10) * 0.01 +
-        (0.72 * Math.sin(p.phase) * bob + this.lagX - 10 * check - 14 * swing) *
-          0.01,
-      (-13.75 +
-        breath -
-        0.59 * bob * Math.cos(p.phase * 2) -
-        draw * 30 -
-        1.6 * run +
-        2.7 * check +
-        1.55 * k +
-        5 * grip -
-        1.7 * p.duck +
-        p.land * 17 -
-        p.vy * 0.31 +
-        slash * 6) *
-        0.01,
-      ((ak ? -33 : blade ? -38 : -48) +
-        k * 4.4 -
-        6 * check -
-        9 * grip -
-        slash * 16) *
-        0.01,
-    )
+    const [x, y, z, rx, ry, rz] = pose(w)
+    const stride = Math.sin(p.phase)
+    const pace = blade ? 1.26 : ak ? 0.62 : 0.87
+    this.rig.position
+      .set(
+        x + pace * stride * bob + this.lagX,
+        y +
+          breath -
+          0.48 * bob * Math.cos(p.phase * 2) -
+          run * (blade ? 2 : 1.6) +
+          k * 1.11 -
+          p.duck * 0.76 +
+          p.land * 17 -
+          p.vy * 0.31,
+        z + k * (ak ? 4.1 : 2.9) + run * (ak ? 2 : 4),
+      )
+      .multiplyScalar(0.01)
     this.rig.rotation.set(
-      (ak ? 0.054 : 0.105) +
-        k * 0.137 +
-        0.4 * draw -
-        0.26 * run +
-        this.lagY +
-        check * (blade ? 0.6 : 0.24) +
-        0.07 * grip +
-        swing * 0.4,
-      (ak ? 0.213 : 0.131) +
-        0.31 * run +
-        (ak ? 0.67 : 0.96) * check +
-        0.37 * grip +
-        (blade ? 0.64 : 0) +
-        swing * 1.1,
-      -0.047 +
-        0.022 * bob * Math.sin(p.phase) -
-        0.51 * draw -
-        0.66 * grip +
-        check * Math.sin(t * 5) * 1.21 +
-        0.46 * swing,
+      rx +
+        k * (ak ? 0.124 : 0.24) -
+        run * (blade ? 0.31 : ak ? 0.16 : 0.09) +
+        this.lagY,
+      ry + run * (blade ? 0.22 : ak ? 0.19 : 0.06),
+      rz + pace * 0.046 * bob * stride + (ak ? -0.06 : 0.04) * k,
       'YXZ',
     )
     if (sil) sil.visible = w.silencer
@@ -237,47 +222,78 @@ export class View {
         part.rotation.x = pull * (ak ? 0.61 : 0)
       }
     }
-    r.position.set(1, -6.9, 1)
+    const anchors = grips[i]
+    r.position.fromArray(anchors.right)
+    l.position.fromArray(anchors.left)
+    l.rotation.set(0, 0, 0)
+    const inverse = this.rig.quaternion.clone().invert()
+    const toRig = (point: T.Vector3) =>
+      point.addScaledVector(this.rig.position, -100).applyQuaternion(inverse)
     if (blade) {
-      r.position.set(0.9, 0.2, 0)
-      r.rotation.x = Math.PI / 2
-    }
-    const base = ak
-      ? new V(0, 0, -31)
-      : blade
-        ? new V(-38, -6, -19)
-        : new V(-2, -8, -1)
-    l.position.copy(base)
-    if (load && mag) {
-      l.position.lerp(
-        mag.position.clone().add(ak ? new V(0, -8, -2) : new V(-2, -9, 0)),
-        grip,
+      // Keep the off hand in camera space. It retreats independently on contact.
+      l.position.copy(
+        toRig(
+          new V(
+            -18 - stride * bob - 5 * slash,
+            -14.4 + breath - 2 * run - 4 * slash - 7 * draw,
+            -39 + slash * 6 + check * 4,
+          ),
+        ),
       )
-      l.position.x -= Math.sin(grip * Math.PI) * 9
+      l.quaternion
+        .setFromEuler(
+          new T.Euler(
+            -0.078 + check * 0.28,
+            -0.16 + stride * 0.05 * bob,
+            0.12 + 0.36 * slash,
+            'YXZ',
+          ),
+        )
+        .premultiply(inverse)
+    } else if (load && mag) {
+      const target = new V(...(ak ? [0, -8, -1.6] : [0, -8.7, 1.2]))
+        .applyQuaternion(mag.quaternion)
+        .add(mag.position)
+      l.position.lerp(target, grip)
+      l.position.x -= Math.sin(grip * Math.PI) * (ak ? 9 : 5)
       l.position.lerp(
-        new V(ak ? 4 : -3, 3, (ak ? -14 : 0) + bolt!.position.z),
+        new V(ak ? 5 : 0, ak ? 3 : 1.4, (ak ? -14 : 0) + bolt!.position.z),
         rack,
       )
       l.position.y += Math.sin(Math.PI * rack) * 12
+      l.rotation.set(
+        ak ? pull * 0.61 : -0.21 * grip,
+        ak ? -1.35 * grip : 0,
+        ak ? grip * 0.32 : 0.13 * grip,
+      )
+    } else if (!ak) {
+      const loose = Math.max(check, draw)
+      l.position.addScaledVector(new V(-13, -23, 10), loose)
+      l.rotation.z = loose * 0.64
     }
-    l.rotation.set(
-      ak ? pull * 0.61 : 0,
-      blade ? -0.47 : 0,
-      ak ? grip * 0.32 : blade ? -0.63 : 0,
-    )
     for (const [j, h] of [l, r].entries()) {
-      const wrist = new V(...(j === 0 && ak ? [-4, -2, 4] : [0, -1, 4]))
+      const wrist = new V()
+        .fromArray(j === 0 ? anchors.support : anchors.trigger)
         .applyQuaternion(h.quaternion)
         .add(h.position)
       const arm = this.arms[j]
       arm.position.copy(wrist)
-      const dir = new V(j ? 25 : -50, -13, 22).sub(wrist)
+      const elbow = toRig(
+        new V(
+          j ? 32 : ak ? -36 : -30,
+          j ? -28 : ak ? -29 : -26,
+          ak && !j ? -18 : -9,
+        ),
+      )
+      const dir = elbow.sub(wrist)
+      arm.scale.y = clamp(dir.length() / 32, 0.94, 1.57)
       arm.quaternion.setFromUnitVectors(new V(0, 1, 0), dir.normalize())
-      arm.scale.y = j ? 1.38 : 2.26
       for (let f = 0; f < 4; f++) {
-        const b = h.getObjectByName('digit' + f + '1')!
-        b.rotation.y =
+        const joint = h.getObjectByName('digit' + f + '1')!
+        joint.rotation.y =
           j === 0 ? -0.44 * Math.sin(grip * Math.PI) : f === 0 ? k * 0.28 : 0
+        joint.rotation.x =
+          blade && !j ? -0.29 * slash + 0.09 * Math.sin(time * 2.7 + f) : 0
       }
     }
     this.flash.position.set(0, ak ? 0 : 0.66, ak ? -65 : w.silencer ? -33 : -18)
@@ -293,7 +309,7 @@ export class View {
       if (o instanceof T.Mesh) {
         const m = o.material
         if (m.name === 'fabric') m.color.set(team ? 0xaf9e80 : 0x293d54)
-        if (m.name === 'leather') m.color.set(team ? 0x222020 : 0x514b3d)
+        if (m.name === 'leather') m.color.set(team ? 0x242324 : 0x443f34)
       }
     })
   }

@@ -1,5 +1,7 @@
 import {
   box,
+  line,
+  steel,
   loft,
   rod,
   group,
@@ -14,7 +16,13 @@ import {
   leather,
   type Obj,
 } from './mesh'
-const lens = mat('glass', 0x28414c, 0.69, 0.19)
+const lens = mat('glass', 0x163951, 0.8, 0.24),
+  slate = mat('slate', 0x35485a, 0.2),
+  canvas = mat('canvas', 0x896e51),
+  umber = mat('umber', 0x452817),
+  orange = mat('stripe', 0xe17537),
+  ice = mat('patch', 0x8bcbd9),
+  ivory = mat('ivory', 0xe3dbc6)
 export function actor(p: Obj, ct: boolean) {
   const suit = ct ? blue : sand
   const hips = group(p, 'hips', 0, 92)
@@ -58,6 +66,60 @@ export function actor(p: Obj, ct: boolean) {
     box(spine, black, 13, 33, 14, 7, 13, 5, 1)
     rod(spine, black, 15, 44, 14, 0.64, 13, 'y')
   }
+  // Distinct plate carriers, harness, rank tabs and fabric folds.
+  const web = ct ? slate : canvas
+  const mark = ct ? ice : orange
+  box(hips, black, 0, 6, 12, 8, 4.9, 1.9, 0.6)
+  box(hips, web, 0, 6, 13, 5.4, 2.4, 0.62)
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 3; i++)
+      box(
+        hips,
+        web,
+        s * (6.5 + i * 3.1),
+        6,
+        11.51 - i * 0.94,
+        1.49,
+        5.53,
+        1.36,
+        0.41,
+      )
+    box(spine, web, s * 12, 39, 11, 6.52, 17.4, 6.39, 1.95).rotation.x = -0.26
+    box(spine, black, s * 12, 38, 15.2, 6.91, 4.1, 1.65, 0.42)
+    box(spine, thread, s * 12, 38, 16, 5.43, 1.49, 0.62)
+    for (let i = 0; i < 4; i++)
+      box(spine, web, s * 17.76, 12 + i * 4.86, 7, 3.8, 2.93, 10, 0.64)
+  }
+  box(spine, black, 0, 35, 15, 16, 7, 1.36, 0.78)
+  for (let i = -1; i < 2; i++)
+    box(spine, mark, i * 3.24, 35, 15.84, 1.76, 4.29, 0.34).rotation.z = -0.42
+  for (let i = -2; i <= 2; i++) {
+    box(spine, web, i * 6.86, 16, 21.19, 1.87, 10, 1.27)
+    rod(spine, black, i * 6.86, 17.61, 21.92, 0.59, 0.56)
+  }
+  if (ct) {
+    loft(spine, slate, [
+      [42, 12, 12],
+      [46, 13, 12],
+      [51, 10, 9],
+      [53, 9, 8],
+    ])
+    for (let i = 0; i < 4; i++)
+      box(spine, rubber, 13, 31 + i * 1.35, 16.53, 5, 0.65, 0.56)
+    line(spine, black, 0.42, [13, 37, 14], [16, 47, 8], [9, 51, -1], [9, 61, 0])
+  } else {
+    for (let i = 0; i < 4; i++) {
+      const scarf = loft(spine, i % 2 ? umber : canvas, [
+        [-2, 11, 11],
+        [0, 13.2, 13.66],
+        [2, 12, 12.41],
+        [3, 9, 9],
+      ])
+      scarf.rotation.z = i % 2 ? 0.18 : -0.19
+      scarf.position.y = 43 + i * 2.15
+      scarf.position.z = 2
+    }
+  }
   const head = group(spine, 'head', 0, 50, 1)
   loft(
     head,
@@ -74,21 +136,158 @@ export function actor(p: Obj, ct: boolean) {
     ],
     18,
   )
-  box(head, skin, 0, 15, 9.43, 14, 4.52, 2.4, 1.19)
-  box(head, rubber, 0, 11, 10, 5.5, 6, 5, 2)
-  if (ct)
-    loft(head, leather, [
-      [17, 11, 13],
-      [22, 11, 13],
-      [27, 9, 11],
-      [30, 5, 6],
-      [31, 2, 3],
+  // Sculpted nose bridge and lower face covering.
+  loft(
+    head,
+    rubber,
+    [
+      [4, 3.8, 1.4, 0, 9.3],
+      [6, 5.9, 2.4, 0, 9.4],
+      [10, 6.1, 2.9, 0, 9.1],
+      [12, 4.4, 2.76, 0, 9.8],
+      [14, 1.3, 1.67, 0, 10.2],
+      [15.4, 0.51, 0.79, 0, 10.1],
+    ],
+    18,
+  )
+  for (let i = 0; i < 3; i++)
+    line(
+      head,
+      leather,
+      0.118,
+      [-6.2, 8.7 + i, 7.44],
+      [-3.4, 7.4 + i, 11.31],
+      [0, 6.8 + i, 12.05],
+      [3.4, 7.4 + i, 11.31],
+      [6.2, 8.7 + i, 7.44],
+    )
+  if (ct) {
+    loft(
+      head,
+      slate,
+      [
+        [17, 11.82, 13.2],
+        [21.5, 12.24, 13.8],
+        [25, 11, 12.9],
+        [28.5, 8, 10],
+        [30.3, 5, 6.75],
+        [31, 2, 3],
+      ],
+      24,
+      0.84,
+    )
+    loft(
+      head,
+      black,
+      [
+        [17.36, 12, 13.74],
+        [18.54, 12.62, 14],
+        [19.12, 12.56, 14.16],
+      ],
+      24,
+      0.77,
+    )
+    box(head, rubber, 0, 22.86, 13.78, 7.52, 6.68, 1.46, 1.13).rotation.x =
+      -0.24
+    box(head, steel, 0, 23, 14.74, 4.3, 4, 1.5, 0.57)
+    box(head, black, 0, 22.9, 15.46, 2.94, 1.56, 0.33)
+    line(
+      head,
+      black,
+      0.39,
+      [-11.8, 11, 1],
+      [-12.6, 8, 8],
+      [-9.2, 6, 13],
+      [-5, 6.4, 14],
+    )
+    box(head, rubber, -4.59, 6.4, 14, 4.9, 2.64, 2.78, 1.03)
+  } else {
+    line(
+      head,
+      leather,
+      0.18,
+      [0, 18, 10.24],
+      [0, 23.5, 9.3],
+      [0, 26.83, 6],
+      [0, 27.92, 0],
+      [0, 26, -6],
+    )
+    loft(head, rubber, [
+      [16, 9.19, 10.64],
+      [17, 9.3, 11.12],
+      [19, 9.38, 11.03],
+      [21, 9, 10.13],
     ])
+  }
   for (const s of [-1, 1]) {
-    box(head, black, 3.8 * s, 15, 10.72, 3, 0.94, 1)
     if (ct) {
-      box(head, lens, s * 4.77, 15, 11, 9.64, 6.3, 4, 1.8)
-      box(head, cloth, 10 * s, 13, 0, 4, 10, 9, 2)
+      box(
+        head,
+        black,
+        s * 4.68,
+        14.92,
+        10.89,
+        10.38,
+        7.48,
+        5,
+        2.03,
+      ).rotation.y = s * 0.29
+      box(
+        head,
+        lens,
+        s * 4.7,
+        15.12,
+        11.99,
+        9.25,
+        5.97,
+        4.42,
+        1.76,
+      ).rotation.y = s * 0.29
+      box(head, slate, 10.4 * s, 12, 0.1, 4.92, 11.68, 10, 2.26)
+      box(head, rubber, 12.23 * s, 12, 0.2, 3, 9, 8, 1.39)
+      box(head, black, s * 11.74, 21, 0, 2.18, 3.34, 14, 1.05)
+      for (let j = 0; j < 5; j++)
+        rod(head, steel, s * 12.89, 21, 5 - j * 2.35, 0.53, 0.42, 'x')
+      box(head, ice, s * 8, 22, 11.02, 3.59, 1.28, 1.46, 0.34).rotation.y =
+        s * 0.64
+    } else {
+      const eye = group(head, 'eye', s * 3.42, 14.8, 9.61)
+      eye.rotation.y = s * 0.39
+      eye.rotation.z = s * 0.08
+      loft(eye, skin, [
+        [-1.95, 1.95, 0.43],
+        [-1.46, 3.29, 0.94],
+        [0, 3.49, 1.03],
+        [1.68, 3.35, 0.92],
+        [1.94, 1.84, 0.66],
+      ])
+      loft(eye, ivory, [
+        [-0.44, 0.78, 0.28, 0, 0.98],
+        [0, 1.69, 0.36, 0, 1.04],
+        [0.56, 1.01, 0.31, 0, 1],
+      ])
+      rod(eye, umber, 0, 0.03, 1.39, 0.56, 0.14)
+      rod(eye, rubber, 0, 0.06, 1.49, 0.29, 0.12)
+      rod(eye, ivory, -0.15, 0.22, 1.59, 0.094, 0.056)
+      line(
+        eye,
+        umber,
+        0.17,
+        [-1.91, -0.01, 1.07],
+        [-0.32, 0.61, 1.46],
+        [1.62, 0.24, 1.13],
+      )
+      box(eye, leather, 0, 1.36, 1.15, 4.96, 0.68, 0.62, 0.27).rotation.z =
+        s * 0.13
+      line(
+        eye,
+        rubber,
+        0.32,
+        [-3, -0.48, 0.79],
+        [-1.76, -1.78, 1.07],
+        [1.96, -1.72, 0.92],
+        [3.14, -0.4, 0.32],
+      )
     }
     const side = s < 0 ? 'L' : 'R'
     box(hips, cloth, s * 17, 4, 4, 7, 12, 10, 1.5)
@@ -116,7 +315,22 @@ export function actor(p: Obj, ct: boolean) {
       [-1, 6.53, 7],
       [3, 6, 6],
     ])
-    if (ct) box(shin, rubber, 0, -2, 6, 12, 15, 6, 2.8)
+    if (ct) {
+      for (const h of [-8, 1])
+        loft(shin, leather, [
+          [h - 2, 7.01, 7.39],
+          [h + 1, 7.06, 7.45],
+        ])
+      box(shin, rubber, 0, -2, 6, 12, 15, 6, 2.8)
+      box(shin, slate, 0, -2, 8.25, 10, 11, 4, 1.98)
+      for (const h of [-5, -2, 1]) box(shin, black, 0, h, 10.18, 6, 0.86, 0.54)
+    }
+    box(thigh, web, s * 9, -17, 0, 2.98, 5.5, 13.52, 1.12)
+    loft(thigh, leather, [
+      [-14, 8.84, 10.33],
+      [-10, 9.14, 10.51],
+    ])
+
     const foot = group(shin, side + 'Boot', 0, -39)
     loft(
       foot,
@@ -146,6 +360,29 @@ export function actor(p: Obj, ct: boolean) {
       [6, 6, 6],
       [8, 3, 3],
     ])
+    box(arm, web, s * 7.28, -10, 0, 2.35, 10.14, 10.18, 1.44)
+    box(arm, rubber, s * 8.46, -10, 0, 1.26, 6.56, 7.73, 0.54)
+    for (let i = -1; i <= 1; i++)
+      box(
+        arm,
+        mark,
+        s * 9.13,
+        -10,
+        i * 1.83,
+        0.29,
+        3.92,
+        1.13,
+        0.14,
+      ).rotation.x = 0.34
+    for (let i = 0; i < 3; i++) {
+      const fold = loft(arm, suit, [
+        [-1.5, 6.13, 6.37],
+        [0, 7.5, 7.84],
+        [1, 7.18, 7.1],
+      ])
+      fold.position.y = -17 - i * 3.45
+      fold.rotation.z = s * (i % 2 ? 0.13 : -0.13)
+    }
     const fore = group(arm, side + 'Fore', 0, -31)
     loft(fore, ct ? suit : skin, [
       [-26, 4, 4],
@@ -160,14 +397,11 @@ export function actor(p: Obj, ct: boolean) {
       [0, 7, 7],
       [1, 6, 6],
     ])
-    const fist = group(fore, side + 'Fist', 0, -25)
-    loft(fist, rubber, [
-      [-11, 3, 3],
-      [-8, 4, 5],
-      [-4, 4, 5],
-      [2, 4, 4],
+    loft(fore, rubber, [
+      [-27, 3.8, 3.7],
+      [-26, 4.24, 4.02],
+      [-22, 4.48, 4.71],
+      [-21, 4.18, 4.3],
     ])
-    for (let j = 0; j < 4; j++)
-      rod(fist, leather, 2, -3 - j * 2, 2, 1.23, 6, 'x', 7)
   }
 }

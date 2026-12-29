@@ -50,6 +50,7 @@ async function run(n, key, file) {
     )
 }
 await run(4, null, 'ak')
+assert.equal(await page.locator('#alt').isVisible(), false)
 const session = await page.context().newCDPSession(page)
 const center = async (id) =>
   page.locator(id).evaluate((el) => {
@@ -84,6 +85,11 @@ assert.ok(
 )
 await run(4, 'Digit2', 'usp')
 assert.match(await page.locator('#name').textContent(), /USP/)
+assert.equal(await page.locator('#alt').isVisible(), true)
+await touch('touchStart', [{ ...fire, id: 0 }])
+await run(4)
+await touch('touchEnd', [])
+assert.equal(await page.locator('#rounds').textContent(), '9')
 await run(4, 'Digit3', 'knife')
 assert.match(await page.locator('#name').textContent(), /НОЖ/)
 await page.evaluate(() => document.querySelector('#options').click())

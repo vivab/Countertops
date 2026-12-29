@@ -21,6 +21,20 @@ for (const [i, make] of [ak, usp, knife].entries()) {
   for (const left of [true, false])
     hand(group(scene, (left ? 'left' : 'right') + i), left, i)
 }
+// Bake the neutral glove geometry for the full-body rigs. Fingers in
+// first-person retain their skin weights, distant gloves share a single wrist.
+for (const model of [...scene.children]) {
+  if (!/^(left|right)[01]$/.test(model.name)) continue
+  const target = group(scene, 'grip' + model.name)
+  model.updateMatrixWorld(true)
+  model.traverse((o) => {
+    if (!(o instanceof T.Mesh)) return
+    const g = o.geometry.clone()
+    g.deleteAttribute('skinIndex')
+    g.deleteAttribute('skinWeight')
+    target.add(new T.Mesh(g.applyMatrix4(o.matrixWorld), o.material))
+  })
+}
 sleeve(group(scene, 'sleeve'))
 actor(group(scene, 'ct'), true)
 actor(group(scene, 't'), false)

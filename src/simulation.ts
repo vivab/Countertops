@@ -19,7 +19,7 @@ export const guns = [
     reserve: 24,
     damage: 34,
     reload: 1.75,
-    interval: 0.165,
+    interval: 0.25,
   },
   {
     name: 'НОЖ',
@@ -37,7 +37,7 @@ const pattern = [
 ]
 export class Arsenal {
   slot = 0
-  single = false
+  private nextCut = 0
   silencer = true
   cooldown = 0
   heat = 0
@@ -115,7 +115,7 @@ export class Arsenal {
     this.since = 0
     this.heat = clamp(this.heat + (blade ? 0 : this.slot ? 0.11 : 0.14))
     if (blade) {
-      this.strike = heavy ? 2 : this.chain % 2
+      this.strike = heavy ? 2 : this.nextCut++ % 2
       this.start('slash', this.cooldown)
     }
     return {

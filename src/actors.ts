@@ -1,3 +1,4 @@
+import { grips } from './grips'
 import * as T from 'three'
 import R from '@dimforge/rapier3d-compat'
 import { V, type Kit } from './models'
@@ -16,6 +17,8 @@ export class Actor {
   parts: Part[] = []
   hp = 100
   hurt = 0
+  weapon: number
+  hands: T.Object3D[] = []
   gun: T.Object3D
   constructor(
     make: Kit,
@@ -32,16 +35,21 @@ export class Actor {
     scene.add(this.model)
     this.gun = make(ct ? 'gun1' : 'gun0')
     this.node('spine').add(this.gun)
-    this.gun.rotation.y = Math.PI
+    this.weapon = ct ? 1 : 0
+    if (!local) {
+      this.hands = ['right', 'left'].map((side) =>
+        make('grip' + side + this.weapon),
+      )
+      this.gun.add(...this.hands)
+    }
     this.model.traverse((o) => {
       if (o instanceof T.Mesh) {
         o.castShadow = !local
         o.geometry.computeBoundingSphere()
         if (
-          o.geometry.boundingSphere.radius < 5.4 ||
-          (this.gun.getObjectById(o.id) &&
-            o.material.name !== 'blued' &&
-            o.material.name !== 'walnut')
+          !this.gun.getObjectById(o.id) &&
+          o.geometry.boundingSphere.radius < 4 &&
+          !this.node('head').getObjectById(o.id)
         )
           this.details.push(o)
       }
@@ -107,6 +115,43 @@ export class Actor {
       air,
     )
   }
+  // Solve the triangle shoulder/elbow/wrist in spine-local centimetres.
+  // A projected pole vector keeps each elbow below and outside the chest.
+  reach(side: number, hand: T.Object3D, wrist: number[]) {
+    const prefix = side < 0 ? 'L' : 'R'
+    const upper = this.node(prefix + 'Arm'),
+      lower = this.node(prefix + 'Fore')
+    const target = new V()
+      .fromArray(wrist)
+      .applyQuaternion(hand.quaternion)
+      .add(hand.position)
+      .applyQuaternion(this.gun.quaternion)
+      .add(this.gun.position)
+    const dir = target.clone().sub(upper.position)
+    const distance = Math.max(0.001, dir.length())
+    dir.divideScalar(distance)
+    const pole = new V(side * 0.48, -1, -0.28)
+    pole.addScaledVector(dir, -pole.dot(dir)).normalize()
+    const l1 = 31,
+      l2 = Math.max(26, distance - l1 + 0.2)
+    const axial = clamp(
+      (l1 * l1 + distance * distance - l2 * l2) / (2 * distance),
+      -l1,
+      l1,
+    )
+    const elbow = pole
+      .multiplyScalar(Math.sqrt(l1 * l1 - axial * axial))
+      .addScaledVector(dir, axial)
+    const down = new V(0, -1, 0)
+    upper.quaternion.setFromUnitVectors(down, elbow.clone().normalize())
+    lower.quaternion
+      .setFromUnitVectors(
+        down,
+        target.sub(upper.position).sub(elbow).normalize(),
+      )
+      .premultiply(upper.quaternion.clone().invert())
+    lower.scale.y = l2 / 26
+  }
   pose(time: number, walk = 0, phase = 0, duck = 0, air = 0) {
     if (this.hp <= 0) {
       this.follow()
@@ -122,21 +167,50 @@ export class Actor {
       0.14,
       0.025 * idle,
     )
-    head.rotation.x = -torso.rotation.x
-    const cycle = (time + (this.x < 0 ? 4 : 0)) % 10
+    head.rotation.set(-torso.rotation.x + 0.045, -0.12, -0.067)
+    head.position.x = -1.6
+    const pistol = this.weapon === 1
+    const cycle = (time + (pistol ? 4 : 0)) % 10
     const reload =
-      clamp(Math.sin(((cycle - 6) * Math.PI) / 2)) *
-      Number(cycle >= 6 && cycle <= 8)
-    const shot = cycle < 0.5 ? Math.exp(-(cycle % 0.125) * 24) : 0
-    this.gun.position.set(-6, 27 + shot * 1.6 - reload * 12, 33)
-    const magazine = this.gun.getObjectByName('mag')!
-    magazine.position.y = (this.x > 0 ? -1 : -2) - reload ** 6 * 16
-    this.gun.getObjectByName('bolt')!.position.z = shot * 4
-    this.gun.rotation.set(
-      0.05 + shot * 0.11 - reload * 0.68,
-      Math.PI,
-      0.08 + reload * 0.8,
+      cycle >= 6 && cycle <= 8 ? Math.sin(((cycle - 6) * Math.PI) / 2) ** 2 : 0
+    const shot =
+      cycle < 0.5 ? Math.exp(-(cycle % (pistol ? 0.25 : 0.1)) * 25) : 0
+    const transition = clamp(reload * 2.35)
+    const pull = clamp((reload - 0.49) * 2)
+    const base = grips[this.weapon]
+    this.gun.position.set(
+      pistol ? -2 : -8,
+      (pistol ? 41 : 39) - reload * 8 + shot * 1.6 + idle * 0.4,
+      (pistol ? 49 : 37) - shot * 2 - reload * (pistol ? 12 : 3),
     )
+    const magazine = this.gun.getObjectByName('mag')!
+    magazine.position.y = (pistol ? -2 : -1) - pull * 15
+    this.gun.getObjectByName('bolt')!.position.z = shot * 3.6
+    this.gun.rotation.set(
+      (pistol ? 0.12 : 0.17) +
+        shot * 0.12 +
+        reload * (pistol ? 0.19 : -0.21) +
+        duck * 0.19,
+      Math.PI + (pistol ? -0.025 : 0.115) + reload * 0.21,
+      -0.05 - reload * 0.43,
+      'YXZ',
+    )
+    if (!this.local) {
+      const [right, left] = this.hands
+      right.position.fromArray(base.right)
+      left.position.fromArray(base.left)
+      if (!pistol) left.position.z = -23
+      left.position.lerp(
+        magazine.position
+          .clone()
+          .add(pistol ? new V(0, -4, 1) : new V(0, -8, -1)),
+        transition,
+      )
+      left.position.x -= Math.sin(transition * Math.PI) * 8
+      left.rotation.y = pistol ? 0 : -transition * 1.35
+      this.reach(-1, right, base.trigger)
+      this.reach(1, left, base.support)
+    }
     for (const [i, s] of ['L', 'R'].entries()) {
       const side = i * 2 - 1,
         sw = Math.cos(phase) * walk * side
@@ -148,16 +222,7 @@ export class Actor {
       this.node(s + 'Shin').rotation.x =
         Math.max(0, sw) * 0.71 + duck * 1.74 + 0.61 * air
       this.node(s + 'Boot').rotation.x = -0.9 * duck
-      this.node(s + 'Arm').rotation.set(
-        -0.72 - 0.29 * i + reload * 0.3,
-        0,
-        -0.17 * side,
-      )
-      this.node(s + 'Fore').rotation.set(
-        -1.23 + 0.46 * i + reload * 0.36,
-        0.29,
-        -0.58 * side,
-      )
+      this.node(s + 'Boot').rotation.y = side * 0.19
     }
     if (this.local) return
     this.model.updateMatrixWorld(true)
@@ -177,6 +242,7 @@ export class Actor {
     )
     this.hurt = 1
     if (this.hp > 0) return
+    this.gun.visible = false
     for (const p of this.parts) {
       const c = p.collider
       c.setEnabled(false)
@@ -235,6 +301,7 @@ export class Actor {
     }
     this.model.position.set(this.x, 0, this.z)
     this.model.rotation.y = 0
+    this.gun.visible = true
     this.hp = 100
     this.hurt = 0
     this.pose(0)

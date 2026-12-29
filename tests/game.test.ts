@@ -1,3 +1,4 @@
+import { grips } from '../src/grips'
 import { test, before } from 'node:test'
 import assert from 'node:assert/strict'
 import R from '@dimforge/rapier3d-compat'
@@ -138,6 +139,34 @@ test('GLB skeleton, headshot, ragdoll and reset', async () => {
     0,
     -3,
   )
+  // Check pistol and rifle wrists against actual GLB arm end points through a reload.
+  const ct = new Actor(
+    (name) => scene.getObjectByName(name)!.clone(),
+    new Scene(),
+    world,
+    true,
+    2,
+    -3,
+  )
+  for (const actor of [a, ct]) {
+    const anchor = grips[actor.weapon]
+    for (const t of [0, 0.28, 4, 6.35, 6.75, 7, 7.66, 8]) {
+      actor.pose(t, 0.44, 1, 0.4)
+      for (const [index, side] of ['L', 'R'].entries()) {
+        const wrist = actor
+          .node(side + 'Fore')
+          .localToWorld(new Vector3(0, -26, 0))
+        const hand = actor.hands[index].localToWorld(
+          new Vector3().fromArray(index ? anchor.support : anchor.trigger),
+        )
+        assert.ok(
+          wrist.distanceTo(hand) < 0.001,
+          'wrist drift on ' + side + ' at ' + t,
+        )
+      }
+    }
+    actor.pose(0)
+  }
   world.step()
   const hit = world.castRay(
     new R.Ray({ x: 0, y: 1.67, z: 0 }, { x: 0, y: 0, z: -1 }),
@@ -161,4 +190,22 @@ test('GLB skeleton, headshot, ragdoll and reset', async () => {
     Math.abs(head.node.getWorldPosition(new Vector3()).y - height) < 0.001,
   )
   world.free()
+})
+test('USP repeats every 15 ticks, knife cuts alternate even after a pause', () => {
+  const w = new Arsenal()
+  w.slot = 1
+  w.action = ''
+  const shots = []
+  for (let i = 0; i < 60; i++) {
+    if (w.fire()) shots.push(i)
+    w.tick(step, () => {})
+  }
+  assert.deepEqual(shots, [0, 15, 30, 45])
+  assert.equal(w.mag.ammo, 8)
+  w.switchTo(2)
+  for (const strike of [0, 1, 2]) {
+    for (let i = 0; i < 65; i++) w.tick(step, () => {})
+    assert.ok(w.fire(strike === 2))
+    assert.equal(w.strike, strike)
+  }
 })

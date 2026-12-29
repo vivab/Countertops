@@ -167,10 +167,6 @@ async function boot() {
       w.start('inspect', [2.5, 1.95, 1.58][w.slot])
     const alt = control.take('alt')
     if (alt && !w.action) {
-      if (w.slot === 0) {
-        w.single = !w.single
-        message(w.single ? 'Одиночный огонь' : 'Автоматический огонь')
-      }
       if (w.slot === 1) {
         w.silencer = !w.silencer
         w.start('draw', 0.41)
@@ -245,7 +241,7 @@ async function boot() {
     }
     const tap = control.take('fire')
     if (alt && w.slot === 2) shoot(true)
-    else if (tap || (!w.slot && !w.single && control.down('fire'))) shoot(false)
+    else if (tap || (w.slot !== 2 && control.down('fire'))) shoot(false)
     fx.update(step)
   }
   function hud() {
@@ -257,15 +253,8 @@ async function boot() {
     text('armor', player.armor)
     text('rounds', w.slot === 2 ? '' : w.mag.ammo)
     text('reserve', w.slot === 2 ? '' : '/ ' + w.mag.reserve)
-    text(
-      'name',
-      w.gun.name +
-        (w.slot === 0 && w.single
-          ? ' · 1'
-          : w.slot === 1 && w.silencer
-            ? ' · S'
-            : ''),
-    )
+    text('name', w.gun.name + (w.slot === 1 && w.silencer ? ' · S' : ''))
+    el('alt').style.display = w.slot === 0 ? 'none' : ''
     el('bar').style.width = (w.action === 'reload' ? w.progress * 100 : 0) + '%'
     text('hit', hit > 0 ? '+' : '')
     if (toast <= 0) text('toast', '')
