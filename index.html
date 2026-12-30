@@ -9,8 +9,8 @@
     <meta name="theme-color" content="#111a20" />
     <link rel="icon" href="data:," />
     <title>Countertops · QASR PASS</title>
-    <script type="module" crossorigin src="/Countertops/assets/index-BdpkKum9.js"></script>
-    <link rel="stylesheet" crossorigin href="/Countertops/assets/index-cmYYXvYY.css">
+    <script type="module" crossorigin src="/Countertops/assets/index-KwtavYu_.js"></script>
+    <link rel="stylesheet" crossorigin href="/Countertops/assets/index-DILDdnU2.css">
   </head>
   <body>
     <canvas id="game"></canvas>
@@ -119,7 +119,7 @@
     <dialog id="menu">
       <form method="dialog">
         <h1>
-          COUNTERTOPS <small>0.9.1</small><button aria-label="Закрыть">×</button>
+          COUNTERTOPS <small>0.10.0</small><button aria-label="Закрыть">×</button>
         </h1>
         <label
           >Команда<select id="team">
@@ -174,85 +174,28 @@
         ><button id="resume">Продолжить</button>
       </form>
     </dialog>
-    <main id="qasr-home" hidden aria-label="Главное меню Countertops" class="classic-lobby">
-      <div class="classic-topbar">
-        <div class="classic-brand"><span class="classic-wordmark">COUNTERTOPS</span><small>0.9.1</small></div>
-        <span class="classic-online"><i></i>Локальная игра</span>
-        <div id="home-wallet-anchor"></div>
-      </div>
-      <aside class="qasr-nav" aria-label="Разделы игры">
-        <button id="home-options" type="button">
-          <svg class="classic-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16M8 3v6M15 9v6M10 15v6"/></svg><span>Настройки</span>
-        </button>
-        <div class="qasr-nav-foot"><i class="classic-status-dot"></i> ОФЛАЙН</div>
-      </aside>
-
-      <section class="qasr-poster classic-map" aria-label="Обзор выбранной карты">
-        <div class="classic-map-top"><span>КАРТА</span><b>01</b></div>
-        <div class="qasr-poster-art">
-          <svg class="qasr-character" viewBox="0 0 160 210" aria-hidden="true">
-            <defs>
-              <linearGradient id="qasr-suit" x2="1" y2="1">
-                <stop stop-color="#b5b39a" />
-                <stop offset="1" stop-color="#34424a" />
-              </linearGradient>
-            </defs>
-            <path
-              class="suit"
-              fill="url(#qasr-suit)"
-              d="M60 69L35 81 20 133 37 144 47 115 45 169 53 198 75 198 81 151 87 198 109 198 116 165 111 115 125 144 141 134 125 85 101 69Z"
-            />
-            <path
-              fill="#4c6069"
-              stroke="#b6b99f"
-              stroke-width="2"
-              d="M52 87L80 78 109 88 104 139 57 139Z"
-            />
-            <path
-              fill="#d5b896"
-              d="M66 26Q80 13 96 26L102 45 95 64 66 64 58 45Z"
-            />
-            <path
-              fill="#334650"
-              stroke="#a9b5b0"
-              stroke-width="2"
-              d="M54 38Q55 9 80 7 104 9 108 38L102 48 59 48Z"
-            />
-            <path
-              fill="#13272d"
-              stroke="#779297"
-              stroke-width="2"
-              d="M59 38H103L97 48H65Z"
-            />
-            <path
-              fill="#45575d"
-              d="M54 145L75 145 72 187 53 187ZM84 145L107 145 109 187 90 187Z"
-            />
-            <path
-              fill="#1f2c31"
-              d="M50 190L76 190 77 204H43L43 199ZM88 190L113 190 119 199V204H88Z"
-            />
-            <path stroke="#16242c" stroke-width="4" d="M62 105H98M63 119H98" />
-            <path
-              class="qasr-badge"
-              fill="#8dd2eb"
-              d="M76 84H85L82 96 79 96Z"
-            />
+    <main id="qasr-home" hidden aria-label="Главное меню Countertops" class="citadel">
+      <header class="lobby-header">
+        <div class="lobby-brand" aria-label="Countertops">
+          <svg viewBox="0 0 42 39" aria-hidden="true">
+            <path fill="#66dbd5" d="M0 0l21 10L42 0v9L21 19 0 9Z"/>
+            <path fill="currentColor" d="M0 15l21 10 21-10v9L21 35 0 24Z"/>
           </svg>
-          <img id="home-portrait" class="qasr-lobby-portrait" alt="" decoding="async" hidden />
-          <div class="qasr-map-inset">
-            <canvas id="home-map" width="224" height="224" aria-label="Обзор карты QASR PASS"></canvas>
-          </div>
+          COUNTERTOPS
         </div>
-        <div class="classic-map-caption">
-          <div><h1>QASR PASS</h1><p>Песчаная крепость</p></div>
-
-        </div>
+        <div id="home-wallet-anchor"></div>
+      </header>
+      <section class="lobby-stage">
+        <p><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1116 0Z"/><circle cx="12" cy="10" r="2.75"/></svg>Песчаная крепость</p>
+        <h1>QASR PASS</h1>
+        <button id="home-play" type="button" aria-haspopup="dialog" aria-controls="home-mode-picker"><svg viewBox="0 0 16 20" fill="currentColor" aria-hidden="true"><path d="M1 1L16 10L1 19Z"/></svg>Играть</button>
       </section>
-
-      <section class="classic-launch" aria-label="Начать игру">
-        <button id="home-play" type="button" aria-haspopup="dialog" aria-controls="home-mode-picker"><span>ИГРАТЬ</span><span aria-hidden="true">›</span></button>
-      </section>
+      <nav class="qasr-nav" aria-label="Разделы игры">
+        <button id="home-options" type="button">
+          <svg class="classic-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg><span>Настройки</span>
+        </button>
+        <small>0.10.0</small>
+      </nav>
     </main>
     <dialog id="home-mode-picker" aria-labelledby="home-mode-title">
       <div class="classic-mode-head"><div><small>COUNTERTOPS</small><h2 id="home-mode-title">Выберите режим</h2></div><button id="home-mode-close" type="button" aria-label="Закрыть выбор режима">×</button></div>
@@ -263,6 +206,10 @@
           <button id="home-training" type="button" class="qasr-mode" aria-pressed="false"><span class="classic-radio" aria-hidden="true"></span><strong>Полигон</strong><small>Тренировка</small></button>
         </div>
         <div class="classic-mode-details">
+          <div class="mode-art">
+            <canvas id="home-map" width="224" height="224" aria-label="Обзор карты QASR PASS"></canvas>
+            <img id="home-portrait" alt="" decoding="async" hidden />
+          </div>
           <div class="classic-mode-badge" id="home-mode-name">5 VS 5</div>
           <p id="home-mode-description">Песчаная крепость. Побеждает команда, выигравшая 5 раундов.</p>
           <div class="qasr-side-select" role="group" aria-label="Сторона">
@@ -287,7 +234,7 @@
       </div>
       <p id="armory-help"></p>
     </dialog>
-    <div id="loading">COUNTERTOPS <small>Подготовка полигона…</small></div>
+    <div id="loading">COUNTERTOPS <small>Загрузка…</small></div>
     <div id="rotate">Поверните телефон горизонтально</div>
   </body>
 </html>
