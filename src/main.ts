@@ -25,35 +25,27 @@ import {
 } from './qasr-match'
 import { QasrMap } from './qasr-map'
 import { QasrBots, type QasrBot } from './qasr-bots'
-import { QasrUI } from './qasr-ui'
+import type { QasrUI } from './qasr-ui'
 import { TeamBattle, TEAM_BATTLE_RULES } from './team-battle'
 import { profiles } from './profile-store'
-import { mountProfileHub } from './profile-hub'
 import {
-  QASR_BOUNDS,
-  QASR_SOLIDS,
   QASR_ZONES,
   QASR_SPAWNS,
-  QASR_WALKWAYS,
   qasrFloorAt,
   qasrLineClear,
   qasrCanBoost,
   type QasrSpawn,
 } from './qasr-layout'
 
-async function boot() {
-  const params = new URLSearchParams(location.search)
-  const requestedMode = params.get('mode')
-  const mode =
-    requestedMode === 'match' || requestedMode === 'tdm'
-      ? requestedMode
-      : 'training'
-  const startOnHome =
-    requestedMode !== 'match' &&
-    requestedMode !== 'tdm' &&
-    requestedMode !== 'training'
-  const selectedTeam: QasrTeam =
-    params.get('team') === 't' || params.get('team') === '1' ? 1 : 0
+interface GameSession {
+  mode: 'match' | 'tdm' | 'training'
+  selectedTeam: QasrTeam
+  canvas: HTMLCanvasElement
+  control: Controls
+  ui: QasrUI
+}
+
+export async function play({ mode, selectedTeam, canvas, control, ui }: GameSession) {
   const battle =
     mode === 'tdm' ? new TeamBattle(selectedTeam, QASR_ZONES) : null
   const match =
@@ -146,7 +138,8 @@ async function boot() {
       match.message += ' · Не удалось сохранить статистику'
     }
   }
-  const canvas = el('game') as HTMLCanvasElement
+  const equipmentTeam = (): QasrTeam =>
+    match ? selectedTeam : control.team === 1 ? 1 : 0
   const renderer = new T.WebGLRenderer({
     canvas,
     antialias: true,
@@ -159,25 +152,7 @@ async function boot() {
     world = new R.World({ x: 0, y: -9.81, z: 0 })
   const range = match ? new QasrMap(scene, world) : new Range(scene, world),
     player = new Player(world)
-  const control = new Controls(canvas),
-    view = new View(make)
-  if (match || params.has('team'))
-    (el('team') as HTMLSelectElement).selectedIndex = selectedTeam
-  const uiTeam: QasrTeam =
-    match || params.has('team') ? selectedTeam : control.team === 1 ? 1 : 0
-  const equipmentTeam = (): QasrTeam =>
-    match ? selectedTeam : control.team === 1 ? 1 : 0
-  const ui = new QasrUI({
-    mode,
-    team: uiTeam,
-    startOnHome,
-    control,
-    bounds: QASR_BOUNDS,
-    zones: QASR_ZONES,
-    solids: QASR_SOLIDS,
-    walkways: QASR_WALKWAYS,
-  })
-  if (startOnHome) mountProfileHub()
+  const view = new View(make)
   const pmrem = new T.PMREMGenerator(renderer),
     room = new RoomEnvironment()
   view.scene.environment = scene.environment = pmrem.fromScene(room).texture
@@ -1121,17 +1096,10 @@ async function boot() {
     const dt = resetElapsed ? 0 : clamp((now - last) / 1000, 0, 0.16)
     resetElapsed = false
     last = now
-    const next = ui.takeStart()
-    const home = ui.takeHome()
-    if (next || home) {
+    if (ui.takeHome()) {
       const url = new URL(location.href)
-      if (home) {
-        url.searchParams.delete('mode')
-        url.searchParams.delete('team')
-      } else if (next) {
-        url.searchParams.set('mode', next.mode)
-        url.searchParams.set('team', next.team === 0 ? 'ct' : 't')
-      }
+      url.searchParams.delete('mode')
+      url.searchParams.delete('team')
       location.assign(url)
       return
     }
@@ -1205,8 +1173,3 @@ async function boot() {
   hud()
   requestAnimationFrame(frame)
 }
-boot().catch((error) => {
-  console.error(error)
-  document.body.insertAdjacentText('beforeend', String(error))
-  el('loading')?.replaceChildren('Ошибка запуска · ' + error)
-})

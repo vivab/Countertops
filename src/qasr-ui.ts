@@ -65,6 +65,7 @@ export type QasrUIOptions = {
   mode: QasrMode
   team: QasrTeam
   startOnHome: boolean
+  start: (mode: QasrMode, team: QasrTeam) => void
   control: Controls
   bounds: Bounds
   zones: readonly Zone[]
@@ -151,7 +152,9 @@ class MiniMap {
       if ((obstacle.y ?? 0) >= 2.6 && obstacle.kind === 'arch') continue
       footprint(
         obstacle,
-        obstacle.kind === 'cover' || obstacle.kind === 'column'
+        obstacle.kind === 'step' || obstacle.kind === 'terrace'
+          ? '#ab976d'
+          : obstacle.kind === 'cover' || obstacle.kind === 'column'
           ? '#3d4c4a'
           : '#263943',
       )
@@ -312,7 +315,7 @@ export class QasrUI {
   private homeMode: QasrMode = 'match'
   private homeTeam: QasrTeam
   private portraitTeam: QasrTeam | null = null
-  private startRequested: { mode: QasrMode; team: QasrTeam } | null = null
+  private startRequested = false
   private homeRequested = false
   private buyRequested: QasrBuy | null = null
   private actionRequested = false
@@ -378,7 +381,8 @@ export class QasrUI {
     el('home-confirm-play').onclick = () => {
       if (!modePicker.open || this.home.hidden) return
       closePicker()
-      this.startRequested = { mode: this.homeMode, team: this.homeTeam }
+      this.startRequested = true
+      requestAnimationFrame(() => this.options.start(this.homeMode, this.homeTeam))
       this.options.control.clear()
     }
     el('home-mode-back').onclick = el('home-mode-close').onclick = closePicker
@@ -505,11 +509,6 @@ export class QasrUI {
       !this.actionButton.hidden &&
       (this.actionKey || this.actionPointer.size > 0)
     )
-  }
-  takeStart() {
-    const value = this.startRequested
-    this.startRequested = null
-    return value
   }
   takeHome() {
     const value = this.homeRequested
@@ -666,10 +665,6 @@ export class QasrUI {
     const portrait = el('home-portrait') as HTMLImageElement
     const art = portrait.parentElement!
     const base = new URL(import.meta.env.BASE_URL, document.baseURI)
-    this.home.style.setProperty(
-      '--qasr-poster-image',
-      `url("${new URL('qasr-poster.webp?v=060', base).href}")`,
-    )
     const source = new URL(
       `qasr-${this.homeTeam === 0 ? 'ct' : 't'}.webp`,
       base,

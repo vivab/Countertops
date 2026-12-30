@@ -2,3 +2,5 @@ node_modules/
 dist/
 public/*.glb
 *.log
+
+public/gear-ao.json

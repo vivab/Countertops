@@ -32,7 +32,25 @@ export function bakeOcclusion(root: T.Object3D) {
       pos = g.getAttribute('position'),
       normals = g.getAttribute('normal')
     const rgb = new Uint8Array(3 * pos.count)
+    // Merged, flat geometry has multiple copies of the same (point, normal)
+    // at UV seams. They have identical occlusion even across texture islands.
+    const cache = g.index ? null : new Map<string, number>()
     for (let i = 0; i < pos.count; i++) {
+      const key = cache
+        ? [
+            pos.getX(i),
+            pos.getY(i),
+            pos.getZ(i),
+            normals.getX(i),
+            normals.getY(i),
+            normals.getZ(i),
+          ].join(',')
+        : ''
+      const previous = cache?.get(key)
+      if (previous !== undefined) {
+        rgb.fill(previous, i * 3, i * 3 + 3)
+        continue
+      }
       n.fromBufferAttribute(normals, i).transformDirection(mesh.matrixWorld)
       ray.origin
         .fromBufferAttribute(pos, i)
@@ -49,6 +67,7 @@ export function bakeOcclusion(root: T.Object3D) {
         if (hit) shade += weight * (1 - hit.distance / range)
       }
       const value = 255 * Math.pow(1 - (0.84 * shade) / (sum || 1), 1.6)
+      cache?.set(key, value)
       rgb.fill(value, i * 3, i * 3 + 3)
     }
     g.setAttribute('color', new T.Uint8BufferAttribute(rgb, 3, true))

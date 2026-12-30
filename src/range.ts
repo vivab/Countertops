@@ -50,6 +50,7 @@ export class Range {
       near: 0.2,
       far: 65,
     })
+    this.sun.shadow.camera.updateProjectionMatrix()
     this.sun.shadow.normalBias = 0.021
     this.sun.shadow.bias = -0.00015
     const rough = grain('metal')

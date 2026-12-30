@@ -1,3 +1,4 @@
+import {prepareWeaponArt} from '../src/weapon-finishes'
 /** Offline-only studio rendering for the inventory's baked, original artwork. */
 import * as T from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
@@ -113,6 +114,7 @@ function render(id: string) {
   return { data: downsample.toDataURL('image/webp', 0.94), vertices, filled, transparent }
 }
 
+await prepareWeaponArt()
 Object.assign(window, { armoryPreview: {
   held: [...heldIds], utilities: [...utilityIds], render,
 } })

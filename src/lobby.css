@@ -1,0 +1,323 @@
+@font-face {
+  font-family: Oswald;
+  font-weight: 200 700;
+  font-display: swap;
+  src: url('/third-party/oswald/display.woff2') format('woff2');
+}
+#qasr-home.citadel {
+  --pad: clamp(24px, 5.7vw, 130px);
+  --aqua: #6de6da;
+  --display: Oswald, Impact, sans-serif;
+  --gold: #ffbc45;
+  grid-template-areas: none;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  padding: max(4.2dvh, env(safe-area-inset-top))
+    max(var(--pad), env(safe-area-inset-right))
+    max(3dvh, env(safe-area-inset-bottom))
+    max(var(--pad), env(safe-area-inset-left));
+  gap: 0;
+  color: #f9f8f3;
+  background:
+    linear-gradient(
+      0deg,
+      #020b13f5,
+      transparent 23%,
+      transparent 78%,
+      #020b1399
+    ),
+    linear-gradient(90deg, #02101bd1 0%, #04121e75 30%, transparent 58%),
+    #0a1620 url('/qasr-dusk.webp') 68% 28% / cover no-repeat;
+  isolation: isolate;
+}
+.citadel .lobby-header,
+.lobby-brand,
+#qasr-home.citadel .qasr-nav,
+#qasr-home.citadel button,
+.lobby-stage p {
+  display: flex;
+  align-items: center;
+}
+.lobby-header {
+  gap: clamp(9px, 2vw, 32px);
+}
+.lobby-brand {
+  gap: 0.42em;
+  font: 700 clamp(18px, 4.2dvh, 34px)/1 var(--display);
+  letter-spacing: 0.045em;
+  margin-right: auto;
+}
+.lobby-brand svg {
+  width: 1.24em;
+  margin-top: 0.15em;
+}
+#qasr-home.citadel .ct-coins {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+#qasr-home.citadel .ct-coins .ct-coin {
+  border: 0;
+  background: #071522bd;
+  border-radius: 4px;
+  padding: 6px 9px;
+}
+#qasr-home.citadel #home-profile {
+  color: inherit;
+  font:
+    600 clamp(12px, 2.4dvh, 16px)/1.2 Arial,
+    sans-serif;
+  background: #061521c9;
+  border-radius: 5px;
+  padding: 5px 13px 5px 5px;
+  border: 1px solid #bce3f435;
+  margin: 0;
+  min-height: 39px;
+  gap: 0.7em;
+  max-width: 22vw;
+}
+#qasr-home.citadel #home-profile .ct-home-avatar {
+  width: clamp(27px, 5.3dvh, 46px);
+  flex: none;
+}
+#qasr-home.citadel #home-profile .ct-home-name {
+  width: auto;
+  min-width: 0;
+}
+.lobby-stage {
+  align-self: center;
+  justify-self: start;
+  padding-bottom: 1dvh;
+}
+.lobby-stage p {
+  font:
+    700 clamp(10px, 1.96dvh, 17px)/1.2 Arial,
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.19em;
+  gap: 0.68em;
+  color: var(--aqua);
+  margin: 0 0 1.7dvh 0.16em;
+}
+.lobby-stage p svg {
+  width: 1.55em;
+}
+#qasr-home.citadel h1 {
+  font: 700 min(10vw, 16.9dvh)/1.04 var(--display);
+  color: #faf9f2;
+  margin: 0 0 6.7dvh -0.035em;
+  letter-spacing: -0.044em;
+  text-shadow: 0 5px 32px #0004;
+}
+#qasr-home.citadel #home-play {
+  position: relative;
+  justify-content: center;
+  gap: 0.68em;
+  color: #141919;
+  background: linear-gradient(112deg, #ffcc60, #ffac30);
+  font: 700 clamp(18px, 4.27dvh, 34px)/1 var(--display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border: 0;
+  box-shadow:
+    inset 0 2px #ffe4a480,
+    0 6px 32px #fa931014;
+  border-radius: 4px;
+  width: clamp(170px, 29vw, 358px);
+  min-height: clamp(46px, 11.9dvh, 84px);
+  margin: 0;
+  padding: 0 0 0.11em;
+}
+#home-play svg {
+  width: 0.67em;
+  margin-top: 0.17em;
+}
+#qasr-home.citadel .qasr-nav {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: clamp(20px, 4vw, 70px);
+  border: 0;
+  border-top: 1px solid #ddebf435;
+  padding: 1.5dvh 0 0;
+  margin: 0;
+  background: none;
+}
+#qasr-home.citadel .qasr-nav button {
+  text-align: left;
+  justify-content: start;
+  width: auto;
+  min-height: 40px;
+  gap: 0.72em;
+  background: none;
+  padding: 0;
+  border: 0;
+  color: #ecf0f3;
+  font:
+    600 clamp(12px, 2.6dvh, 18px)/1 Arial,
+    sans-serif;
+}
+#qasr-home.citadel .qasr-nav button span {
+  color: inherit;
+  font: inherit;
+}
+.citadel .classic-icon {
+  width: 1.5em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.citadel .qasr-nav small {
+  margin-left: auto;
+  color: #b5c5ce;
+  font: 500 clamp(11px, 2dvh, 15px) monospace;
+}
+#qasr-home.citadel button:focus-visible {
+  outline: 2px solid var(--aqua);
+  outline-offset: 4px;
+}
+#qasr-home.citadel button:active {
+  transform: translateY(2px);
+}
+@media (hover: hover) {
+  #qasr-home.citadel #home-play:hover {
+    filter: brightness(1.1);
+  }
+  #qasr-home.citadel .qasr-nav button:hover,
+  #qasr-home.citadel #home-profile:hover {
+    color: var(--aqua);
+  }
+}
+#home-mode-picker {
+  background: #0c1a25f7;
+  border-color: #9bbfce50;
+  border-radius: 8px;
+}
+#home-mode-picker::backdrop {
+  background: #061017a3;
+  backdrop-filter: blur(8px);
+}
+#home-mode-picker .classic-mode-head h2 {
+  font-family: Oswald, sans-serif;
+  text-transform: uppercase;
+}
+#home-mode-picker .classic-mode-head small {
+  color: #6de6da;
+}
+#home-mode-picker button:is(.qasr-mode, #home-training) {
+  background: #142532;
+  border-color: #a1bbcd31;
+  border-radius: 4px;
+}
+#home-mode-picker button:is(.qasr-mode, #home-training).selected,
+#home-mode-picker .qasr-side-select button.selected {
+  background: #1b3c44;
+  border-color: #72dbd1;
+  box-shadow: none;
+}
+#home-mode-picker .qasr-mode.selected .classic-radio::after {
+  background: #6de6da;
+}
+#home-mode-picker #home-confirm-play {
+  background: #ffbc45;
+  color: #161d23;
+  border: 0;
+  font:
+    700 19px/1 Oswald,
+    sans-serif;
+}
+.mode-art {
+  position: relative;
+  height: clamp(64px, 18dvh, 125px);
+  overflow: hidden;
+  background:
+    linear-gradient(90deg, #15283bfa, #15283b33),
+    url('/qasr-poster.webp') center/cover;
+  border-radius: 3px;
+}
+#home-mode-picker #home-map {
+  position: absolute;
+  inset: 0 auto 0 5%;
+  height: 100%;
+  width: auto;
+  aspect-ratio: 1;
+}
+#home-mode-picker #home-portrait {
+  position: absolute;
+  bottom: -22%;
+  height: 118%;
+  width: 57%;
+  right: 0;
+  object-fit: contain;
+}
+@media (max-height: 470px), (orientation: portrait) {
+  #home-mode-picker .mode-art {
+    display: none;
+  }
+}
+@media (orientation: portrait) {
+  #qasr-home.citadel {
+    background:
+      linear-gradient(
+        0deg,
+        #04111efd 7%,
+        #04111ec9 26%,
+        transparent 65%,
+        #04111ead
+      ),
+      #061625 url('/qasr-dusk.webp') 76% center / cover no-repeat;
+  }
+  .lobby-header {
+    flex-wrap: wrap;
+  }
+  #home-wallet-anchor {
+    order: 3;
+    flex-basis: 100%;
+  }
+  #qasr-home.citadel #home-profile {
+    max-width: 38vw;
+  }
+  .lobby-stage {
+    align-self: end;
+    width: 100%;
+    padding-bottom: 5dvh;
+  }
+  #qasr-home.citadel h1 {
+    font-size: 16.5vw;
+    margin-bottom: 4dvh;
+  }
+  #qasr-home.citadel #home-play {
+    width: 100%;
+    min-height: clamp(48px, 8dvh, 66px);
+    font-size: 23px;
+  }
+  #qasr-home.citadel .qasr-nav {
+    justify-content: space-between;
+    gap: 6px;
+  }
+  #qasr-home.citadel .qasr-nav button {
+    font-size: clamp(11px, 3.3vw, 16px);
+    gap: 0.38em;
+  }
+  #qasr-home.citadel .qasr-nav small {
+    display: none;
+  }
+}
+#qasr-home.citadel #home-play svg {
+  fill: currentColor;
+  stroke: none;
+}
+@media (orientation: portrait) {
+  #qasr-home.citadel .lobby-brand {
+    font-size: clamp(16px, 5.2vw, 26px);
+  }
+  #qasr-home.citadel #home-profile {
+    font-size: 12px;
+    padding-right: 8px;
+    gap: 6px;
+    max-width: 39vw;
+  }
+  #qasr-home.citadel #home-profile .ct-home-avatar {
+    width: 27px;
+  }
+}

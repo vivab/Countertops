@@ -245,7 +245,7 @@ const mk = (x: number, z: number) => {
   }
   return { world, p };
 };
-test("actual player climbs both A stairs, new garden stairs and crosses five indoor buildings in both directions", async () => {
+test("actual player climbs both A stairs, new garden stairs and crosses indoor buildings in both directions", async () => {
   await R.init();
   for (const [x, z, ex, ez] of [
     [21, -6.8, 21, -16],
@@ -266,6 +266,17 @@ test("actual player climbs both A stairs, new garden stairs and crosses five ind
     [28.7,14.7,28.7,9.5],
     [28.7,20.05,28.7,14.7],
     [28.7,14.7,28.7,20.05],
+    // Clockhouse, customs offices and offset flights in the saffron house.
+    [-13.1,-11.18,-10.56,-11.18], [-10.56,-11.18,-13.1,-11.18],
+    [-10.56,-11.18,-9.43,-16.38], [-9.43,-16.38,-10.56,-11.18],
+    [-9.43,-16.38,-4.25,-16.35], [-4.25,-16.35,-9.43,-16.38],
+    [-9.91,-20.68,-9.43,-16.38], [-9.43,-16.38,-9.91,-20.68],
+    [5.53,-13.45,11.85,-13.4], [11.85,-13.4,5.53,-13.45],
+    [11.9,-10.65,11.74,-18.68], [11.74,-18.68,11.9,-10.65],
+    [11.74,-18.68,15.92,-18.68], [15.92,-18.68,11.74,-18.68],
+    [3.08,6.73,7.1,6.73], [7.1,6.73,3.08,6.73],
+    [7.1,6.73,7.1,11.27], [7.1,11.27,7.1,6.73],
+    [7.1,11.27,11.6,11.27], [11.6,11.27,7.1,11.27],
   ]) {
     const { world, p } = mk(x, z);
     try {

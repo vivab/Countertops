@@ -389,7 +389,8 @@ export function mountProfileHub() {
     b.className = 'ct-hub-launch'
     b.setAttribute('aria-haspopup', 'dialog')
     b.setAttribute('aria-controls', dialog.id)
-    nav.insertBefore(b, document.getElementById('home-options'))
+    if (b === profileNav) home.querySelector('.lobby-header')!.append(b)
+    else nav.insertBefore(b, document.getElementById('home-options'))
   }
   const lobbyWalletSlot = element('div', 'ct-lobby-wallet-slot')
   home.querySelector('#home-wallet-anchor')?.append(lobbyWalletSlot)
@@ -422,6 +423,7 @@ export function mountProfileHub() {
     profileNav.classList.toggle('elite', !!p && p.stats.level >= 300)
     profileNav.setAttribute('aria-label', profileNav.title)
     profileNav.classList.toggle('has-profile', !!p)
+    lobbyWalletSlot.hidden = !p
     lobbyWalletSlot.replaceChildren(balances(p, true))
   }
   function open(next: Tab) {

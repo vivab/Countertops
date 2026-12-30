@@ -142,7 +142,7 @@ export const QASR_SPAWNS: {
     [3.3, -33.4],
     [-3.1, -32],
     [5.3, -32],
-  ].map(([x, z]) => ({ x, z, y: 0, yaw: Math.PI })),
+  ].map(([x, z]) => ({ x, z, y: 0, yaw: Math.PI + .61 })),
   t: [
     [-3.2, 37],
     [-5.1, 38.8],
@@ -154,13 +154,10 @@ export const QASR_SPAWNS: {
 // Occupied city blocks are not mirrored. A winding approach to each open
 // space breaks spawn-to-spawn visibility. Cross streets connect all districts.
 for (const [id, x, z, w, d, h] of [
-  ["clockhouse", -8.8, -14.5, 7.1, 10.8, 6.6],
-  ["customs-office", 10.7, -16.2, 8.2, 9.5, 6.1],
   ["blue-kiln", -15.7, -16.4, 4.6, 6.9, 5],
   ["north-watch", -3.7, -21.5, 3.8, 4, 5.5],
   ["east-dovecote", 26.5, -21.9, 4.9, 5.3, 6.8],
   ["indigo-lofts", -19.5, 8.4, 4.0, 9.3, 5.4],
-  ["saffron-house", 7.1, 9.0, 6.4, 8.4, 6.0],
   ["dyers-yard", -12.1, 17.4, 5.9, 6.1, 5.1],
   ["travellers-lodge", 2.4, 18.1, 3.8, 6.1, 4.9],
   ["bathers-annex", -11.8, -0.6, 5.5, 2.4, 4.4],
@@ -200,6 +197,45 @@ function wall(
 ) {
   add(id, "wall", x, z, w, d, h);
 }
+// Occupied upper floors over three playable interiors. Masonry endpoints
+// are shared between the collision grid, minimap, renderer and route sweeps.
+function hallWall(id: string, x1:number,z1:number,x2:number,z2:number,h=3.35) {
+  wall(id,(x1+x2)/2,(z1+z2)/2,x2-x1,z2-z1,h)
+}
+hallWall("clock-north-w",-12.35,-19.9,-11.3,-19.4)
+hallWall("clock-north-e",-8.5,-19.9,-5.25,-19.4)
+hallWall("clock-west",-12.35,-19.4,-11.85,-12.75)
+hallWall("clock-south",-12.35,-9.65,-5.25,-9.1)
+hallWall("clock-east-s",-5.75,-15,-5.25,-9.65)
+hallWall("clock-east-n",-5.75,-19.4,-5.25,-17.8)
+hallWall("clock-stores",-9.1,-13.68,-5.75,-12.92)
+add("clock-roof","arch",-8.8,-14.5,7.1,10.8,3.25,3.35)
+add("clock-chest","cover",-11.1,-15.86,1.4,1.41,1.32)
+
+hallWall("customs-north",6.6,-20.95,14.8,-20.45)
+hallWall("customs-west",6.6,-20.45,7.1,-15.1)
+hallWall("customs-east",14.3,-17.32,14.8,-11.95)
+hallWall("customs-south-w",6.6,-11.95,10.4,-11.45)
+hallWall("customs-south-e",13.5,-11.95,14.8,-11.45)
+hallWall("customs-stacks",9.86,-17.14,10.52,-14.68)
+add("customs-roof","arch",10.7,-16.2,8.2,9.5,2.75,3.35)
+add("customs-chest","cover",8.12,-19.63,1.7,1.45,1.22)
+add("customs-bales","cover",13.58,-16.14,1.36,1.8,1.06)
+
+// Elevated passage with two offset flights. Side walls keep the player on
+// the stairs, and leave the full landing clear for turns in either direction.
+hallWall("saffron-north",3.9,4.8,10.3,5.25,4)
+hallWall("saffron-south",3.9,12.75,10.3,13.2,4)
+hallWall("saffron-west",3.9,8.2,6.45,12.75,4)
+hallWall("saffron-east",7.75,5.25,10.3,9.8,4)
+add("saffron-roof","arch",7.1,9,6.4,8.4,2.4,4)
+add("saffron-landing","terrace",7.1,9,1.3,7.5,.72)
+for(let i=0;i<4;i++){
+  const offset=.31875+i*.6375
+  add("saffron-west-step-"+i,"step",3.9+offset,6.725,.6375,2.95,.18*(i+1))
+  add("saffron-east-step-"+i,"step",10.3-offset,11.275,.6375,2.95,.18*(i+1))
+}
+
 // The west dye hall and east arcade have real open doors and side entrances;
 // roofs are overhead colliders, never solid 'buildings' hiding a fake door.
 wall("indigo-west-wall", -30.5, 8, 0.45, 11.4);
@@ -391,6 +427,8 @@ export function qasrCanBoost(p: QasrPoint, ally: QasrPoint): boolean {
 }
 export const QASR_SOLIDS: readonly QasrSolid[] = Object.freeze(solids);
 export const QASR_WALKWAYS: readonly QasrWalkway[] = [
+  { id: "clock-passage", x: -8.8, z: -14.5, w: 7.1, d: 10.8 },
+  { id: "customs-passage", x: 10.7, z: -16.2, w: 8.2, d: 9.5 },
   { id: "ct-yard", x: 1, z: -32, w: 12, d: 8 },
   { id: "t-court", x: -3.2, z: 37, w: 12, d: 9 },
   { id: "indigo-court", x: -21, z: -13, w: 9.6, d: 8 },
@@ -592,6 +630,23 @@ const node = (id: string, x: number, z: number): QasrNavNode => ({
   y: qasrFloorAt(x, z),
 });
 export const QASR_NAV_NODES: readonly QasrNavNode[] = [
+  ["clock-w", -13.1,-11.18],
+  ["clock-foot", -10.56,-11.18],
+  ["clock-bend", -10.29,-14.15],
+  ["clock-hall", -9.43,-16.38],
+  ["clock-n", -9.91,-20.68],
+  ["clock-e", -4.25,-16.35],
+  ["customs-w", 5.53,-13.45],
+  ["customs-lobby", 8.53,-13.44],
+  ["customs-desk", 8.55,-17.83],
+  ["customs-court", 11.74,-18.68],
+  ["customs-e", 15.92,-18.68],
+  ["customs-office", 11.85,-13.4],
+  ["customs-s", 11.9,-10.65],
+  ["saffron-w", 3.08,6.73],
+  ["saffron-up", 7.1,6.73],
+  ["saffron-down", 7.1,11.27],
+  ["saffron-e", 11.6,11.27],
   ["ct", 1, -32],
   ["ct-old-court", 1, -28.2],
   ["ct-east-bend", 4.3, -27.1],
@@ -765,6 +820,37 @@ export const QASR_NAV_NODES: readonly QasrNavNode[] = [
 // Prevalidated street graph baked offline. Tests re-sweep each link with the actual
 // character radius in both directions. No graph building on mobile startup.
 export const QASR_NAV_EDGES: readonly [string, string][] = [
+  ["b-south", "clock-w"],
+  ["west-loop", "clock-w"],
+  ["clock-w", "clock-foot"],
+  ["clock-foot", "clock-bend"],
+  ["clock-bend", "clock-hall"],
+  ["clock-hall", "clock-n"],
+  ["clock-hall", "clock-e"],
+  ["clock-n", "cistern-street"],
+  ["clock-n", "ct-west"],
+  ["clock-e", "ct-spine"],
+  ["clock-e", "clock-square"],
+  ["clock-e", "center-north"],
+  ["ct-turn", "customs-w"],
+  ["ct-spine", "customs-w"],
+  ["customs-w", "customs-lobby"],
+  ["customs-lobby", "customs-desk"],
+  ["customs-lobby", "customs-office"],
+  ["customs-desk", "customs-court"],
+  ["customs-office", "customs-court"],
+  ["customs-court", "customs-e"],
+  ["customs-e", "customs-street"],
+  ["customs-office", "customs-s"],
+  ["customs-s", "a-south-base"],
+  ["customs-s", "center-north"],
+  ["saffron-w", "center-south"],
+  ["saffron-w", "mid-se"],
+  ["saffron-w", "saffron-up"],
+  ["saffron-up", "saffron-down"],
+  ["saffron-down", "saffron-e"],
+  ["saffron-e", "saffron-passage"],
+  ["saffron-e", "east-cut"],
   ["ct", "ct-west"],
   ["ct", "east-north-join"],
   ["ct", "customs-bend"],

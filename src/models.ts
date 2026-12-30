@@ -1,3 +1,4 @@
+import { prepareWeaponArt } from './weapon-finishes'
 import { pose } from './motion'
 import {
   DUAL_LANE,
@@ -220,11 +221,10 @@ function propMicro() {
   return { normal: make(normal), rough: make(rough) }
 }
 export async function kit() {
-  const root = (
-    await new GLTFLoader().loadAsync(
-      import.meta.env.BASE_URL + 'kit.glb?v=avatar08',
-    )
-  ).scene
+  const [{scene: root}] = await Promise.all([
+    new GLTFLoader().loadAsync(import.meta.env.BASE_URL + 'kit.glb?v=avatar08'),
+    prepareWeaponArt(),
+  ])
   const metal = finish('dark'),
     fabric = grain('cloth'),
     wood = finish('wood'),
@@ -468,6 +468,10 @@ export class View {
       muzzleUncovered?: [number, number, number]
       sil?: T.Object3D
       magContact?: [number, number, number]
+      bolt?: T.Object3D
+      trigger?: T.Object3D
+      cylinder?: T.Object3D
+      twinBolt?: T.Object3D
       twinMag?: T.Object3D
       twinMagHome?: T.Vector3
     }
@@ -500,16 +504,16 @@ export class View {
   flare: T.Sprite
   constructor(make: Kit) {
     this.scene.add(this.rig)
-    this.scene.add(new T.HemisphereLight(0xe9ecef, 0x918a7f, 0.72))
-    const sun = new T.DirectionalLight(0xfff6ea, 1.65)
+    this.scene.add(new T.HemisphereLight(0xe0edff, 0x76604d, 0.95))
+    const sun = new T.DirectionalLight(0xffedcd, 2.85)
     sun.position.set(-5, 6, 0.5)
     this.scene.add(sun)
-    const rim = new T.DirectionalLight(0xd0dbe5, 0.55)
+    const rim = new T.DirectionalLight(0xb9d7ff, 1.08)
     rim.position.set(4, 2.5, -4)
     this.scene.add(rim)
     // main.ts assigns its existing PMREM texture to both scenes. Do not
     // allocate another environment or shadow pass for the close-up rig.
-    this.scene.environmentIntensity = 0.77
+    this.scene.environmentIntensity = 0.83
     this.rig.scale.setScalar(0.01)
     this.pieces = [0, 1, 2].map((i) => {
       const gun = make('gun' + i),
@@ -646,6 +650,10 @@ export class View {
           muzzleUncovered: prop.muzzleUncovered,
           sil: prop.body.getObjectByName('sil'),
           magContact,
+          trigger: prop.body.getObjectByName('trigger'),
+          bolt: prop.body.getObjectByName('bolt'),
+          cylinder: prop.body.getObjectByName('cylinder'),
+          twinBolt: prop.body.getObjectByName('twin')?.getObjectByName('bolt'),
           twinMag: prop.body.getObjectByName('twin')?.getObjectByName('mag'),
           twinMagHome: prop.body.getObjectByName('twin')?.getObjectByName('mag')?.position.clone(),
         }
@@ -681,9 +689,9 @@ export class View {
     const mag = variant ? variant.mag : base.mag
     const fresh = variant ? variant.fresh : base.fresh
     const home = variant ? variant.home : base.home
-    const bolt = variant ? undefined : base.bolt
+    const bolt = variant ? variant.bolt : base.bolt
     const sil = variant ? variant.sil : base.sil
-    const trigger = variant ? undefined : base.trigger
+    const trigger = variant ? variant.trigger : base.trigger
     const load = a === 'reload',
       ak = i === 0,
       blade = i === 2
@@ -796,8 +804,19 @@ export class View {
     if (bolt)
       bolt.position.z =
         (ak ? 0 : !w.mag.ammo && !load ? 3 : 0) +
-        k * 3.2 +
+        (dual && w.lastHand === 'left' ? 0 : k * 3.2) +
         rack * wave(t, 0.81, 0.865) * (ak ? 7 : 3)
+    if (variant?.twinBolt) {
+      variant.twinBolt.position.z = !w.mag.ammo && !load
+        ? 3 : (w.lastHand === 'left' ? k * 3.2 : 0) + rack * 3
+    }
+    if (variant?.cylinder) {
+      const open = load ? wave(t, .12, .31) - wave(t, .73, .93) : 0
+      variant.cylinder.position.x = -3.76 * open
+      variant.cylinder.rotation.z = Math.PI * (
+        (load ? 2 * wave(t, .33, .71) : 0) - k / 3
+      )
+    }
     if (mag && fresh && home) {
       for (const part of [mag, fresh]) {
         part.visible = part === mag ? !load || t < 0.48 : load && t >= 0.48
@@ -896,7 +915,7 @@ export class View {
     } else if (dual) {
       // Each mirrored palm stays with its own screen prop.
     } else if (load && mag) {
-      if (fit && variant?.magContact) {
+      if (fit && variant?.magContact && id !== 'ak47' && id !== 'usp') {
         const target = new V(...variant.magContact)
           .multiply(mag.scale)
           .applyQuaternion(mag.quaternion)

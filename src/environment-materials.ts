@@ -1,24 +1,42 @@
 import * as T from 'three'
 
-export type EnvironmentSurface = 'stone' | 'plaster' | 'paving' | 'sand' | 'wood' | 'cloth'
+// Neutral tint and tangent-space normal strength. The medina set also has
+// scanned roughness, while the original six surfaces keep their fixed values.
+const medina = {
+  limestone: ['#c7af91', 0.76],
+  rubble: ['#b29d82', 0.65],
+  clay: ['#ad7360', 0.52],
+  cobbles: ['#b9aa97', 0.62],
+  cedar: ['#896549', 0.53],
+} as const
+const surfaces = {
+  stone: ['#cfcbc0', 0.68],
+  plaster: ['#d4d1cb', 0.65],
+  paving: ['#c4c0af', 0.58],
+  sand: ['#c5b990', 0.27],
+  wood: ['#ccbc9c', 0.55],
+  cloth: ['#dededb', 0.28],
+  ...medina,
+} as const
+export type EnvironmentSurface = keyof typeof surfaces
 
-const strengths: Record<EnvironmentSurface, number> = {
-  stone: .68, plaster: .65, paving: .58, sand: .27, wood: .55, cloth: .28,
-}
-const neutralAlbedo: Record<EnvironmentSurface, string> = {
-  stone: '#cfcbc0', plaster: '#d4d1cb', paving: '#c4c0af', sand: '#c5b990', wood: '#ccbc9c', cloth: '#dededb',
-}
-// Immediate neutral texel while the local asset loads; no external service
-// dependency and no invisible surface when the browser is offline or slow.
-function localTexture(kind: EnvironmentSurface, normal: boolean) {
+function localTexture(
+  kind: EnvironmentSurface,
+  role: 'color' | 'normal' | 'rough',
+) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 2
   const c = canvas.getContext('2d')!
-  c.fillStyle = normal ? '#8080ff' : neutralAlbedo[kind]
+  c.fillStyle =
+    role === 'normal'
+      ? '#8080ff'
+      : role === 'rough'
+        ? '#eeeeee'
+        : surfaces[kind][0]
   c.fillRect(0, 0, 2, 2)
   const tex = new T.CanvasTexture(canvas)
-  tex.name = `ctr-surface-${kind}-${normal ? 'normal' : 'color'}`
-  tex.colorSpace = normal ? T.NoColorSpace : T.SRGBColorSpace
+  tex.name = `ctr-surface-${kind}-${role}`
+  tex.colorSpace = role === 'color' ? T.SRGBColorSpace : T.NoColorSpace
   tex.wrapS = tex.wrapT = T.RepeatWrapping
   tex.anisotropy = 4
   const image = new Image()
@@ -28,11 +46,17 @@ function localTexture(kind: EnvironmentSurface, normal: boolean) {
     c.drawImage(image, 0, 0)
     tex.needsUpdate = true
   }
-  image.src = `${import.meta.env.BASE_URL}third-party/environment/${kind}-${normal ? 'normal' : 'color'}.webp`
+  const folder = kind in medina ? 'medina' : 'environment'
+  image.src = `${import.meta.env.BASE_URL}third-party/${folder}/${kind}-${role}.webp`
   return tex
 }
 
-/** A new texture pair per surface instance; caller may set repeats independently. */
 export function environmentMaps(kind: EnvironmentSurface) {
-  return { map: localTexture(kind, false), normalMap: localTexture(kind, true), normalScale: new T.Vector2(strengths[kind], strengths[kind]) }
+  const strength = surfaces[kind][1]
+  return {
+    map: localTexture(kind, 'color'),
+    normalMap: localTexture(kind, 'normal'),
+    normalScale: new T.Vector2(strength, strength),
+    ...(kind in medina ? { roughnessMap: localTexture(kind, 'rough') } : {}),
+  }
 }

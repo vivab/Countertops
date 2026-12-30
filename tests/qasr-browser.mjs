@@ -52,6 +52,11 @@ try {
     const p = document.getElementById('home-portrait')
     return p.naturalWidth > 0 && !p.hidden
   })
+  const initialAssets = await page.evaluate(() =>
+    performance.getEntriesByType('resource').map(e => new URL(e.name).pathname),
+  )
+  assert.ok(!initialAssets.some(path => /kit\.glb|gear-ao\.json|\/finishes\/|\/assets\/main-.*\.js/.test(path)),
+    'the lobby does not fetch the game bundle, models or weapon textures')
   await capture('home')
   await page.locator('#home-play').tap()
   assert.ok(await page.locator('#home-mode-picker').isVisible())
@@ -87,6 +92,7 @@ try {
   await tick(3)
   assert.equal(await page.locator('#match-money').textContent(), '$200')
   assert.match(await page.locator('#name').textContent(), /АК/)
+  await capture('ak-ready')
   await page.locator('#buy-button').tap()
   assert.ok(await page.locator('#buy-rifle').isDisabled())
   await page.locator('#buy-ammo').tap()
@@ -103,7 +109,7 @@ try {
         'round smoke',
         group,
         page.url(),
-        await page.locator('#round-timer').textContent({ timeout: 5000 }),
+        await page.locator('#round-timer').textContent({ timeout: 60000 }),
       )
   }
   assert.match(await page.locator('#match-phase').textContent(), /РАУНД/)

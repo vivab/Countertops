@@ -67,7 +67,7 @@ const long = (z: number) => framing([-1.2, 1.6, z])
 const side = (z: number) => framing([-0.45, 1.1, z], 'side')
 const blade = () => framing([0, 0.6, -1.2], 'blade')
 export const originalGripFits: Readonly<Record<string, ViewGripFit>> = Object.freeze({
-  ak47: long(-4.2), usp: side(-2.3), 'knife-ct': blade(), 'knife-t': blade(),
+  ak47: framing([0, 0, 0]), usp: side(-1.5), 'knife-ct': blade(), 'knife-t': blade(),
   deagle: side(-2), p250: side(-1.3), dualies: framing([0, 1.9, -1.9], 'side'),
   revolver: side(-2.4), famas: long(-5.3), m4: long(-4.2),
   m4a1: framing([-2.4, 3.05, -10.5]),

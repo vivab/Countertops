@@ -2,7 +2,7 @@ import * as T from "three";
 import R from "@dimforge/rapier3d-compat";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { texture } from "./models";
-import { environmentMaps } from "./environment-materials";
+import { environmentMaps, type EnvironmentSurface } from "./environment-materials";
 import type { Surface } from "./range";
 import {
   QASR_BOUNDS,
@@ -14,7 +14,7 @@ import {
 } from "./qasr-layout";
 
 type Finish =
-  "sand" | "stone" | "plaster" | "paving" | "wood" | "cloth" | "trim" | "dark" | "leaf";
+  EnvironmentSurface | "trim" | "dark" | "leaf";
 const V = T.Vector3;
 const tau = Math.PI * 2;
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
@@ -50,7 +50,7 @@ class CityArt {
       "cloth",
       "trim",
       "dark",
-      "leaf",
+      "leaf", "limestone", "clay", "rubble", "cedar", "cobbles",
     ] as Finish[]) {
       const maps: Partial<ReturnType<typeof environmentMaps>> = kind === "dark" || kind === "leaf" ? {} : environmentMaps(kind === "trim" ? "plaster" : kind);
       if (kind === "trim" && maps.normalScale) maps.normalScale.multiplyScalar(.45);
@@ -82,7 +82,7 @@ class CityArt {
       new T.Float32BufferAttribute(new Float32Array(p.count * 2), 2);
     if (!localUV) {
       // World-scale projection prevents stretched textures across blocks.
-      const tileX = finish === "stone" ? 3 : finish === "paving" ? 1.8 : finish === "wood" ? 1.4 : finish === "cloth" ? .8 : finish === "plaster" || finish === "trim" ? 2.1 : 3.2;
+      const tileX = finish==="limestone" ? 3.25 : finish==="rubble" ? 3.6 : finish==="cobbles" ? 1.65 : finish==="clay" ? 4.12 : finish==="cedar" ? 2 : finish === "stone" ? 3 : finish === "paving" ? 1.8 : finish === "wood" ? 1.4 : finish === "cloth" ? .8 : finish === "plaster" || finish === "trim" ? 2.1 : 3.2;
       const tileY = finish === "stone" ? 1.5 : tileX;
       for (let i = 0; i < p.count; i++) {
         const nx = Math.abs(n.getX(i)), ny = Math.abs(n.getY(i)), nz = Math.abs(n.getZ(i));
@@ -131,13 +131,13 @@ class CityArt {
   ) {
     // Taller architectural solids subdivide only their visible faces so baked
     // grime fades naturally at the wall foot instead of a flat color gradient.
-    const weathered = (finish === "stone" || finish === "plaster") && h > 2.5;
+    const weathered = ["stone","plaster","limestone","clay","rubble"].includes(finish) && h > 2.5;
     const subdivisions = (length:number, interval:number)=>weathered ? Math.max(1,Math.min(7,Math.ceil(length/interval))) : 1;
     const g = new T.BoxGeometry(w,h,d,subdivisions(w,2.4),subdivisions(h,.85),subdivisions(d,2.4));
     g.rotateZ(rz);
     g.rotateY(ry);
     g.translate(x, y, z);
-    this.add(g, finish, color, false, (finish === "stone" || finish === "plaster") && h > 1 ? 0.29 : 0);
+    this.add(g, finish, color, false, weathered ? 0.38 : 0);
   }
   cylinder(
     x: number,
@@ -161,7 +161,7 @@ class CityArt {
       mesh.name = "qasr-" + kind;
       // Ground sheets need not take part in the shadow draw pass. Other
       // batches contain only static geometry. No per-block meshes remain.
-      mesh.castShadow = kind !== "sand" && kind !== "paving" && kind !== "dark";
+      mesh.castShadow = kind !== "sand" && kind !== "paving" && kind !== "cobbles" && kind !== "dark";
       mesh.receiveShadow = kind !== "leaf";
       this.scene.add(mesh);
       for (const g of gs) g.dispose();
@@ -204,7 +204,7 @@ function crate(art: CityArt, s: QasrSolid) {
     x = s.x,
     z = s.z;
   const { w, h, d } = s;
-  art.box(x, y + h / 2, z, w, h, d, "wood", tint.oak);
+  art.box(x, y + h / 2, z, w, h, d, "cedar", 0xf3dbbe);
   const rail = Math.min(0.12, w * 0.075, d * 0.075, h * 0.1);
   const accent = 0xb48c59;
   if (rail < 0.02) return;
@@ -802,20 +802,32 @@ function label(
       c.arc(size / 2, size / 2, size * 0.36, 0, tau);
       c.stroke();
     } else {
-      c.fillStyle = "#594d3b";
-      c.fillRect(8, 50, size - 16, size - 100);
-      c.strokeStyle = "#d3b587";
-      c.lineWidth = 5;
-      c.strokeRect(12, 54, size - 24, size - 108);
+      // Stencilled directions let joints and weathering show through.
+      c.shadowColor="rgba(38,25,11,.5)"
+      c.shadowBlur=4
+      c.shadowOffsetY=3
     }
     c.fillStyle = color;
     c.font = `bold ${text.length > 2 ? 60 : 92}px Arial`;
     c.textAlign = "center";
     c.textBaseline = "middle";
+    if(!floor){
+      c.font="900 117px Arial"
+      c.lineWidth=7
+      c.strokeStyle="#33231ee0"
+      c.strokeText(text, size/2,size/2,size*.81)
+    }
     c.fillText(text, size / 2, size / 2, size * 0.81);
+    if(!floor) {
+      const rng=random(675)
+      c.globalCompositeOperation="destination-out"
+      c.shadowColor="transparent"
+      c.fillStyle="rgba(0,0,0,.62)"
+      for(let j=0;j<2250;j++) c.fillRect(rng()*size,rng()*size,1+rng()*2,rng()*3)
+    }
   }, 256);
   const mesh = new T.Mesh(
-    new T.PlaneGeometry(floor ? 2.5 : 2.1, floor ? 2.5 : 2.1),
+    new T.PlaneGeometry(floor ? 2.5 : 1.86, floor ? 2.5 : 1.86),
     new T.MeshBasicMaterial({
       map,
       transparent: true,
@@ -835,7 +847,96 @@ function label(
 // A handful of recognizable landmarks share the existing eight material
 // batches: copper clocks above the cistern, blue cloth in the dyers' hall
 // and a striped customs loggia. No new lights or per-frame animation.
+// New interiors share their exterior footprint with the collision layer.
+// Place shutters and rafters above the highest landing, never in the route.
+function upperStorey(art:CityArt,s:QasrSolid,accent:number) {
+  const y=s.y!, top=y+s.h
+  art.box(s.x,y+.12,s.z,s.w+.22,.24,s.d+.22,"limestone",0xfff6df)
+  art.box(s.x,top-.08,s.z,s.w+.32,.23,s.d+.32,"limestone",0xfff6df)
+  for(let i=0;i<5;i++){
+    const z=s.z+(i-2)*s.d/5
+    art.box(s.x,y-.1,z,s.w+.48,.22,.21,"cedar",0xcbb9a5)
+  }
+  for(const sign of [-1,1]){
+    for(const z of [-1,0,1]){
+      const x=s.x+sign*(s.w/2+.033), mid=s.z+z*s.d*.3
+      const center=y+s.h*.49
+      art.box(x,center,mid,.1,1.42,1.13,"dark",0x203138)
+      art.box(x+sign*.09,center-.76,mid,.36,.15,1.64,"limestone",0xffedd7)
+      for(const side of [-1,1]){
+        art.box(x+sign*.045,center,mid+side*.88,.12,1.45,.59,"wood",accent)
+        for(let l=0;l<6;l++)
+          art.box(x+sign*.127,center-.53+l*.21,mid+side*.88,.055,.12,.51,"wood",accent)
+        art.box(x+sign*.102,center,mid+side*.27,.043,1.37,.053,"wood",0x754c2a)
+      }
+    }
+    const z=s.z+sign*(s.d/2+.11)
+    art.box(s.x,top-.59,z,s.w-.48,.16,.08,"trim",accent)
+    for(const side of [-1,1])
+      panel(art,s.x+side*s.w*.214,y+s.h*.5,z-.065*sign,.98,1.24,sign===1?0:Math.PI,0x44332a)
+  }
+  // Glazed geometric border around the ceiling beams.
+  const ceiling=y-.012
+  for(const side of [-1,1]){
+    art.box(s.x+side*s.w*.38,ceiling,s.z,.13,.018,s.d*.8,"trim",accent)
+    art.box(s.x,ceiling,s.z+side*s.d*.4,s.w*.76,.018,.13,"trim",accent)
+  }
+}
+
+// Draped utility cables break up the skyline. Shallow wall anchors and
+// ceramic insulators are merged with the static architecture.
+function overhead(art:CityArt,a:T.Vector3,b:T.Vector3,drop:number) {
+  for(const off of [0,.16]){
+    const points=[]
+    for(let i=0;i<=12;i++){
+      const u=i/12, p=a.clone().lerp(b,u)
+      p.y+=off-4*u*(1-u)*(drop+off*1.6)
+      p.z+=off*1.4
+      points.push(p)
+    }
+    art.add(new T.TubeGeometry(new T.CatmullRomCurve3(points),14,.023,4),"dark",0x2a2927)
+  }
+}
+
+// A single soft footprint pass keeps contact shadows visible even on Low,
+// where the dynamic shadow map is disabled. Draw once at map construction.
+function groundOcclusion(scene:T.Scene) {
+  const tex=texture(c=>{
+    const scale=c.canvas.width/100
+    c.scale(scale,scale)
+    c.translate(50,50)
+    for(const s of QASR_SOLIDS){
+      if((s.y??0)>.03||s.kind==='step')continue
+      const depth=s.h>2.5?1.1:.51
+      for(let j=1;j<=9;j++){
+        const pad=depth*(j/9)**2
+        c.fillStyle='rgba(28,19,14,'+(.079-j*.007)+')'
+        c.fillRect(s.x-s.w/2-pad,s.z-s.d/2-pad,s.w+pad*2,s.d+pad*2)
+      }
+    }
+    for(const s of QASR_SOLIDS){
+      if(s.kind!=='arch')continue
+      c.fillStyle='rgba(28,25,22,.21)'
+      c.fillRect(s.x-s.w/2,s.z-s.d/2,s.w,s.d)
+    }
+  },1024)
+  tex.flipY=true
+  const mesh=new T.Mesh(new T.PlaneGeometry(100,100),new T.MeshBasicMaterial({
+    map:tex,transparent:true,opacity:.8,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
+  }))
+  mesh.rotation.x=-Math.PI/2
+  mesh.position.y=.027
+  mesh.name='qasr-contact-shade'
+  scene.add(mesh)
+}
 function districtArt(art: CityArt) {
+  overhead(art,new V(-5.3,5.86,-14.5),new V(6.7,5.46,-18.95),1.14)
+  overhead(art,new V(-5.3,5.42,-11.9),new V(3.96,5.43,5.5),1.31)
+  overhead(art,new V(-2.6,4.12,8),new V(4,5.7,11.3),.84)
+  overhead(art,new V(-18,4.52,-16.3),new V(-26.1,5.4,-15.73),.92)
+  overhead(art,new V(14.5,5.77,-19.8),new V(24.34,6.42,-21.54),1.38)
+  overhead(art,new V(-2.46,5.27,-23.36),new V(8.13,4.97,-26.12),.9)
+  overhead(art,new V(-10.23,4.84,39.66),new V(6.31,4.34,34.8),.75)
   const blue = 0x345f83,
     clay = 0xb26048,
     ivory = 0xf5dfaa,
@@ -1144,6 +1245,7 @@ export class QasrMap {
       near: 0.2,
       far: 190,
     });
+    this.sun.shadow.camera.updateProjectionMatrix();
     this.sun.shadow.normalBias = 0.035;
     this.sun.shadow.bias = -0.0002;
     const b = QASR_BOUNDS,
@@ -1184,8 +1286,8 @@ export class QasrMap {
         p.w,
         0.003,
         p.d,
-        "paving",
-        i % 3 === 0 ? 0xc6b091 : 0xd9c2a0,
+        p.y || p.id.includes("platform") ? "paving" : "cobbles",
+        i % 3 === 0 ? 0xf3deca : 0xfff5e1,
       );
     art.box(0, 0.018, 0, 14, 0.008, 9, "paving", 0xd6c6ab);
     const rng = random(914);
@@ -1231,7 +1333,22 @@ export class QasrMap {
             ? 0xc1bba4
             : color;
       const plastered = s.kind !== "step" && s.kind !== "terrace" && s.kind !== "well" && s.kind !== "column" && s.kind !== "arch" && s.kind !== "wall" && (variation < .68 || s.id.startsWith("bathhouse"));
-      art.box(s.x, y + s.h / 2, s.z, s.w, s.h, s.d, plastered ? "plaster" : "stone", districtColor);
+      const upper=s.kind==="arch" && s.h>2 && s.id.endsWith("-roof")
+      const surface:Finish = s.id.startsWith("ridge-") ? "rubble"
+        : s.id==="saffron-roof" || (plastered && s.x>12 && variation<.4) ? "clay"
+        : upper || plastered ? "plaster"
+        : s.kind==="wall"||s.kind==="building" ? "limestone" : "stone"
+      const tintColor=surface==="rubble"||surface==="limestone"?0xfff5e6:surface==="clay"?0xffe6c6:districtColor
+      art.box(s.x,y+s.h/2,s.z,s.w,s.h,s.d,surface,tintColor)
+      if(upper) {
+        upperStorey(art,s,s.id==="customs-roof"?tint.terra:tint.teal)
+        continue
+      }
+      if(/^(clock|customs|saffron)-/.test(s.id)&&s.kind==="wall"){
+        art.box(s.x,.44,s.z,s.w+.024,.88,s.d+.024,"rubble",0xc7b29b)
+        art.box(s.x,.91,s.z,s.w+.049,.084,s.d+.049,"trim",s.x>0?tint.terra:tint.teal)
+        continue
+      }
       if (s.kind === "step") {
         art.box(s.x, top + 0.004, s.z, s.w, 0.008, s.d, "paving", tint.pale);
         continue;
@@ -1418,6 +1535,13 @@ export class QasrMap {
     art.add(ridge,"sand",0xbba68c);
     districtArt(art);
     art.finish();
+    groundOcclusion(scene)
+    label(scene,"← A",2.26,1.66,-26.36,"#f8ae68",Math.PI,false)
+    label(scene,"B →",.34,1.66,-26.36,"#83d6e5",Math.PI,false)
+    label(scene,"← B",-2.35,1.56,13.775,"#83d6e5",0,false)
+    label(scene,"A →",-.47,1.56,13.775,"#f8ae68",0,false)
+    label(scene,"B",-5.19,1.62,-12.1,"#83d6e5",Math.PI/2,false)
+    label(scene,"A",6.53,1.62,-16.8,"#f8ae68",-Math.PI/2,false)
     for (const zone of QASR_ZONES) {
       if (!["a", "b", "ct", "t", "mid"].includes(zone.id)) continue;
       let groundY = 0;

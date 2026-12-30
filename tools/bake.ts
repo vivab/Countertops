@@ -1,3 +1,4 @@
+import { bakeGear } from './bake-gear'
 import { bakeOcclusion } from './occlusion'
 import * as T from 'three'
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
@@ -48,3 +49,5 @@ const glb = await new GLTFExporter().parseAsync(scene, {
 })
 mkdirSync('public', { recursive: true })
 writeFileSync('public/kit.glb', new Uint8Array(glb as ArrayBuffer))
+
+bakeGear()
