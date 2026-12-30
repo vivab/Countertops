@@ -1,0 +1,32 @@
+{
+  "assets": [
+    {
+      "id": "ak47",
+      "file": "ak47.glb",
+      "triangles": 2058,
+      "bytes": 61944,
+      "sha256": "1f94b897f85e84ca09a3db8cabbd7da37172ebdd44c41e9cf5333589f1ea4989",
+      "source": "https://3dassets.dev/assets/mega-weapon-pack-wood-stock-rifle-17611779",
+      "author": "3D Assets / 3DAssets.dev (AI-assisted published model)",
+      "license": "CC0 1.0 Universal",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "adaptedFrom": "ak47.glb",
+      "adaptedSha256": "d5139c84521d4a51bf25cb3afd9ed65827167c08f2581bb60ae377ccc5e04f57",
+      "changes": "Offline simplification of existing licensed exterior game art for distant NPC rendering; original game pose preserved and static geometry only."
+    },
+    {
+      "id": "usp",
+      "file": "usp.glb",
+      "triangles": 2038,
+      "bytes": 60520,
+      "sha256": "eaf293730992499fef5e04fe500fff8104a9ff999e36aa5b17e6d1534c130336",
+      "source": "https://3dassets.dev/assets/mega-weapon-pack-long-slide-pistol-suppressed-1000247f",
+      "author": "3D Assets / 3DAssets.dev (AI-assisted published model)",
+      "license": "CC0 1.0 Universal",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "adaptedFrom": "usp.glb",
+      "adaptedSha256": "958f48649357392e0e838e23e6849792ad16e82ca47ab7b1f357cc09b1bf07c2",
+      "changes": "Offline simplification of existing licensed exterior game art for distant NPC rendering; original game pose preserved and static geometry only."
+    }
+  ]
+}

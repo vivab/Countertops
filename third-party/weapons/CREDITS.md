@@ -4,7 +4,7 @@ All 26 held entries use externally downloaded, permission-cleared game artwork. 
 
 ## Sources and licences
 
-The generic assets are from the [Mega Weapon Pack](https://3dassets.dev/packs/mega-weapon-pack) by 3D Assets. That publisher disclosed AI-assisted generation and released the pack under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The seven textured artist models were retrieved from the [IRONLINE project credits](https://github.com/cktang88/3d-fps/blob/a8ae6dc11cb0cd89e75b234fda37de2d0987c499/README.md#credits--licences), whose underlying creators and Creative Commons Attribution 4.0 terms were verified using the official source metadata. Their source links and original content hashes are preserved in manifest.json. Only their rendered exterior artwork was retained. Countertops does not include unrelated rigs or original animation/code.
+The generic assets are from the [Mega Weapon Pack](https://3dassets.dev/packs/mega-weapon-pack) by 3D Assets. That publisher disclosed AI-assisted generation and released the pack under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Seven of the eight textured artist models were retrieved from the [IRONLINE project credits](https://github.com/cktang88/3d-fps/blob/a8ae6dc11cb0cd89e75b234fda37de2d0987c499/README.md#credits--licences), whose underlying creators and Creative Commons Attribution 4.0 terms were verified using the official source metadata. Their source links and original content hashes are preserved in manifest.json. The alternate M4 prop is separately sourced from [OpenGameArt / 3DModelsCC0](https://opengameart.org/content/m4a1-assault-rifle), listed by nisu and released under CC0 1.0. Only their rendered exterior artwork was retained. Countertops does not include unrelated rigs or original animation/code.
 
 ## Credits by game slot
 
@@ -19,7 +19,7 @@ The generic assets are from the [Mega Weapon Pack](https://3dassets.dev/packs/me
 | dualies | [M1911 pistol](https://sketchfab.com/3d-models/m1911-pistol-80a0b8a6c4314da4a7b3a7cfe6cec1d4) | e.belous / egorbelous | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | revolver | [Magnum Revolver (Mega Weapon Pack)](https://3dassets.dev/assets/mega-weapon-pack-magnum-revolver-3946bac2) | 3D Assets / 3DAssets.dev (AI-assisted published model) | [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/) |
 | famas | [Bullpup Rifle (Mega Weapon Pack)](https://3dassets.dev/assets/mega-weapon-pack-bullpup-rifle-4e3f0af6) | 3D Assets / 3DAssets.dev (AI-assisted published model) | [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/) |
-| m4 | [Carry Handle Rifle (Mega Weapon Pack)](https://3dassets.dev/assets/mega-weapon-pack-carry-handle-rifle-29c0cf14) | 3D Assets / 3DAssets.dev (AI-assisted published model) | [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/) |
+| m4 | [M4A1 Assault Rifle (alternate artwork)](https://opengameart.org/content/m4a1-assault-rifle) | 3DModelsCC0, listed by nisu | [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/) |
 | m4a1 | [M4A1](https://sketchfab.com/3d-models/m4a1-40d8ef818c7549a896371cbb1f64fec6) | Firewarden3D / Firewarden | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | akr12 | [Piston Carbine (Mega Weapon Pack)](https://3dassets.dev/assets/mega-weapon-pack-piston-carbine-94f18964) | 3D Assets / 3DAssets.dev (AI-assisted published model) | [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/) |
 | galil | [Folding Stock Rifle (Mega Weapon Pack)](https://3dassets.dev/assets/mega-weapon-pack-folding-stock-rifle-0d758f97) | 3D Assets / 3DAssets.dev (AI-assisted published model) | [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/) |
@@ -42,3 +42,15 @@ The generic assets are from the [Mega Weapon Pack](https://3dassets.dev/packs/me
 Model art only retained; pose normalized to Countertops hand rig; unrelated rig and animations removed; geometry simplified, vertex/material batching where applicable, quantization/meshopt, image textures reduced to 512 px where applicable; generic untextured models receive shared cosmetic surface grain and muted bright accents in-game; decorative optics lens tint balanced for the game environment. Dualies scene duplicates one source model.
 
 SHA-256 hashes, actual file sizes and mesh face counts are in manifest.json. All files are served locally by Countertops; the game runtime makes no requests to external asset creators.
+
+## 0.8.2 visual art readability
+
+The M4 slot keeps the separately licensed OpenGameArt exterior artwork and
+uses a subdued warm graphite/olive base-color grade, contrasting with the cooler
+dark M4A1 original. Its material and inventory preview are aligned; source
+geometry, artist detail maps and animation origin are unchanged. The USP
+first-person renderer omits redundant decorative art islands and tones down
+the overly bright finish. The Desert Eagle labelled prop receives a subdued
+finish as well. These are cosmetic game-rendering changes only.
+The P250-labelled artist atlas also receives a small deep-gray tonal lift to
+make the source model details readable against its dark glove.
