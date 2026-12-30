@@ -183,6 +183,10 @@ async function boot() {
   view.scene.environment = scene.environment = pmrem.fromScene(room).texture
   room.dispose()
   pmrem.dispose()
+  // The neutral filmic shoulder preserves highlights in direct desert sun
+  // without clipping pale façades or changing gameplay visibility rules.
+  renderer.toneMapping = T.NeutralToneMapping
+  renderer.toneMappingExposure = 1.0
   renderer.autoClear = false
   renderer.shadowMap.type = T.PCFShadowMap
   const shadowCadence = new ShadowCadence()
@@ -1015,15 +1019,18 @@ async function boot() {
       '--gap',
       5 + spread() * innerHeight * 0.63 + 'px',
     )
-    Array.from(el('weapons').children).forEach((b, i) => {
-      b.classList.toggle('selected', !holdingBomb && w.slot === i)
-      b.setAttribute('aria-label', w.loadout[i].name)
-      b.setAttribute('title', w.loadout[i].name)
-      b.classList.toggle('unavailable', !!match && i === 0 && !match.ownedRifle)
-      if (match && i === 0)
-        b.setAttribute('aria-disabled', String(!match.ownedRifle))
-      else b.removeAttribute('aria-disabled')
-    })
+    control.updateWeaponWheel(
+      w.loadout.map((gun, i) => ({
+        id: gun.id,
+        name: gun.name,
+        category: gun.category,
+        ammo: w.mags[i].ammo,
+        reserve: w.mags[i].reserve,
+        available: !(match && i === 0 && !match.ownedRifle),
+      })),
+      w.slot,
+      !dead && !holdingBomb && canPlay() && !ui.paused,
+    )
     const p = participant()
     ui.update({
       mode,
@@ -1082,6 +1089,7 @@ async function boot() {
     acc = 0,
     frames = 0,
     start = last,
+    fpsSampleActive = false,
     resetElapsed = false
   // The actual mobile rotate overlay prevents input. Treat it and a
   // backgrounded tab as offline pauses rather than silently running rounds.
@@ -1093,6 +1101,8 @@ async function boot() {
     // Drop accumulated time and every held contact on both entry and return;
     // a resumed animation frame must not catch up time spent away.
     resetElapsed = true
+    fpsSampleActive = false
+    el('fps').textContent = '— FPS'
     shadowCadence.reset()
     acc = 0
     control.clear()
@@ -1134,6 +1144,8 @@ async function boot() {
       acc = 0
       start = now
       frames = 0
+      fpsSampleActive = false
+      el('fps').textContent = '— FPS'
       return
     }
     if (quality !== control.quality || dirty) {
@@ -1167,9 +1179,13 @@ async function boot() {
     }
     renderer.clearDepth()
     if (player.hp > 0 && !scoped) renderer.render(view.scene, view.camera)
-    frames++
-    if (now - start >= 1000) {
-      const fps = Math.round((1000 * frames) / (now - start))
+    if (!fpsSampleActive) {
+      fpsSampleActive = true
+      start = now
+      frames = 0
+    } else frames++
+    if (fpsSampleActive && now - start >= 1000) {
+      const fps = Math.max(1, Math.round((1000 * frames) / (now - start)))
       el('fps').textContent = fps + ' FPS'
       frames = 0
       start = now

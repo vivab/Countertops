@@ -78,12 +78,15 @@ function finger(p: Obj, name: string, r: number, path: number[][]) {
   const cut = (n - (p.name === 'left2' ? 10 : 7)) * 12 * 6
   g.setIndex(idx)
   g.computeVertexNormals()
-  // Split on one complete ring so the cut glove and exposed fingertip share the joint weights.
+  // Split on one complete ring so the glove fabric and textured tip share joint weights.
   const tip = g.clone()
   tip.setIndex(idx.slice(cut))
   g.setIndex(idx.slice(0, cut))
   const o = new T.SkinnedMesh(g, leather)
-  const end = new T.SkinnedMesh(tip, skin)
+  // Continuous full-finger gloves, rather than isolated bright skin tips.
+  // Deliberate slightly different finish at the fingertips gives depth
+  // without interrupting the hand silhouette during phone-sized animation.
+  const end = new T.SkinnedMesh(tip, rubber)
   p.add(end)
   p.add(o)
   p.updateWorldMatrix(true, true)
@@ -374,11 +377,11 @@ export function hand(p: Obj, left: boolean, id: number) {
         [-2.39, y - 0.05, z + 3.46],
       ])
     }
-    finger(p, 'thumb', 1.18, [
+    finger(p, 'thumb', 1.07, [
       [1.54, 2.44, 4.49],
       [-1.29, 2.61, 3.55],
       [-2.84, 2.95, 1.38],
-      [-2.94, 2.86, -2.26],
+      [-2.78, 2.77, -2.46],
     ])
     for (let i = 0; i < 4; i++)
       guard(base, 4.44, 2.7 - i * 1.94, -0.77, -1.6)
@@ -420,29 +423,18 @@ export function sleeve(p: Obj) {
   for (const s of [-1, 1]) {
     box(p, rubber, s * 3.23, 2.31, 0, 0.91, 4.14, 3.11, 0.43)
     for (let i = 0; i < 9; i++)
-      box(
-        p,
-        leather,
-        s * 3.69,
-        0.75 + i * 0.38,
-        0,
-        0.09,
-        0.16,
-        2.63,
-        0.045,
-      )
+      box(p, leather, s * 3.69, 0.75 + i * 0.38, 0, 0.09, 0.16, 2.63, 0.045)
   }
+  // A narrow wrist gap, then a soft uniform sleeve with asymmetric fold
+  // stations. Keep the existing wrist origin and outer elbow length.
   loft(
     p,
     skin,
     [
       [4.3, 3.41, 2.77],
-      [6, 3.45, 2.81],
-      [9, 3.92, 3.19],
-      [15, 4.99, 4.31],
-      [22, 5.74, 5.22, 0.37],
-      [27, 5.48, 5.16, 0.41],
-      [32, 5.06, 5.12, 0.36],
+      [6.1, 3.45, 2.81],
+      [8.6, 3.76, 3.07],
+      [10.4, 4.04, 3.31],
     ],
     28,
   )
@@ -450,13 +442,46 @@ export function sleeve(p: Obj) {
     p,
     cloth,
     [
-      [24, 5.94, 5.43],
-      [24.6, 6.21, 5.74],
-      [26, 6.31, 5.86],
-      [28, 6.09, 5.54],
-      [29, 6.71, 6.35],
-      [33, 6.83, 6.51],
+      [7.6, 3.96, 3.36],
+      [8.35, 4.15, 3.52],
+      [10.1, 4.21, 3.61],
+      [11.4, 4.31, 3.72, 0.12, -0.08],
+      [13.5, 4.85, 4.2, 0.04, 0.1],
+      [15.2, 4.65, 4.02, -0.18, 0.04],
+      [17.6, 5.2, 4.59, -0.22, 0.09],
+      [19.9, 5.55, 4.98, 0.16],
+      [22.2, 5.37, 4.9, 0.3, -0.14],
+      [24.7, 5.92, 5.43, 0.23],
+      [27.2, 5.73, 5.39, 0.03, 0.14],
+      [29.6, 6.24, 5.86, -0.1],
+      [33, 6.5, 6.18],
     ],
-    24,
+    32,
+    0.94,
   )
+  // Subtle double-fold cuff, rather than a hard segmented wrist cylinder.
+  loft(
+    p,
+    cloth,
+    [
+      [7.55, 3.99, 3.39],
+      [7.84, 4.18, 3.57],
+      [8.65, 4.2, 3.59],
+      [9.08, 4.11, 3.49],
+    ],
+    28,
+  )
+  for (const s of [-1, 1]) {
+    line(
+      p,
+      thread,
+      0.055,
+      [s * 3.06, 9.05, 2.24],
+      [s * 3.39, 13.5, 2.81],
+      [s * 3.87, 19.9, 3.25],
+      [s * 4.14, 24.7, 3.68],
+      [s * 4.47, 29.6, 4.05],
+      [s * 4.62, 33, 4.33],
+    )
+  }
 }

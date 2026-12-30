@@ -1,4 +1,5 @@
-import { grips } from './grips'
+import { grips, downloadedGripFits } from './grips'
+import { npcWeaponArt } from './downloaded-weapons'
 import * as T from 'three'
 import R from '@dimforge/rapier3d-compat'
 import { V, type Kit } from './models'
@@ -153,11 +154,16 @@ export class Actor {
   weapon: number
   hands: T.Object3D[] = []
   gun: T.Object3D
+  private npcArt?: T.Group
+  private npcMagHome?: T.Vector3
+  private legacyWeaponMeshes: T.Mesh[] = []
   private motionTime?: number
   private motionBlend = 0
   private jumpCycle = -1
   private readonly groundMotion = new NpcLocomotion()
   private aimBlend = 0
+  private strideSwing = 0
+  private strideLean = 0
   constructor(
     make: Kit,
     scene: T.Scene,
@@ -174,6 +180,9 @@ export class Actor {
     this.gun = make(ct ? 'gun1' : 'gun0')
     this.node('spine').add(this.gun)
     this.weapon = ct ? 1 : 0
+    this.gun.traverse(o => {
+      if (o instanceof T.Mesh) this.legacyWeaponMeshes.push(o)
+    })
     if (!local) {
       this.hands = ['right', 'left'].map((side) =>
         make('grip' + side + this.weapon),
@@ -333,6 +342,7 @@ export class Actor {
       lower = this.node(prefix + 'Fore')
     const target = new V()
       .fromArray(wrist)
+      .multiply(hand.scale)
       .applyQuaternion(hand.quaternion)
       .add(hand.position)
       .applyQuaternion(this.gun.quaternion)
@@ -432,6 +442,7 @@ export class Actor {
   resetLocomotion(side: 0 | 1 = 0) {
     this.groundMotion.reset(side)
     this.aimBlend = 0
+    this.strideSwing = this.strideLean = 0
   }
   locomote(
     time: number,
@@ -456,6 +467,11 @@ export class Actor {
     )
     this.aimBlend +=
       ((aiming ? 1 : 0) - this.aimBlend) * (1 - Math.exp(-dt * 9))
+    // Body mass follows foot contacts with smoothly damped follow-through.
+    // Avoid snapping the torso to its stationary pose when the last step lands.
+    const blend = 1 - Math.exp(-dt * 11)
+    this.strideSwing += (frame.speed * Math.sin(frame.phase) - this.strideSwing) * blend
+    this.strideLean += ((-0.043 * frame.lateral - 0.026 * frame.turning) - this.strideLean) * blend
     this.pose(
       time,
       frame.speed,
@@ -504,7 +520,11 @@ export class Actor {
         .clone()
         .multiply(shin.quaternion)
         .invert()
-      boot.rotation.set(0, foot.yaw - yaw, 0)
+      // Airborne ankle rolls gently after toe-off, then straightens for the
+      // next contact. A planted foot stays level; its IK is unchanged.
+      const swing = frame.phase % Math.PI
+      const toe = foot.planted ? 0 : -0.15 * Math.sin(swing) * Math.cos(swing)
+      boot.rotation.set(toe, foot.yaw - yaw, 0)
       boot.quaternion.premultiply(inverse)
     }
   }
@@ -538,14 +558,29 @@ export class Actor {
         (this.local ? 0 : air * 0.12 + duck * 0.18) +
         (contacts ? walk * 0.095 * (1 - aim * 0.6) : 0),
       contacts
-        ? 0.075 + walk * Math.sin(phase) * 0.07 * (1 - aim * 0.65)
+        ? 0.055 + this.strideSwing * 0.10 * (1 - aim * 0.65)
         : 0.14,
-      0.025 * idle +
-        (contacts ? -0.043 * contacts.lateral - 0.026 * contacts.turning : 0),
+      0.013 * idle + (contacts ? this.strideLean : 0),
     )
-    head.rotation.set(-torso.rotation.x + 0.045, -0.12, -0.067)
-    head.position.x = -1.6
+    head.rotation.set(-torso.rotation.x + 0.045, -0.07 - (contacts ? this.strideSwing * 0.035 : 0), -torso.rotation.z * 0.72)
+    head.position.x = -0.6
     const pistol = this.weapon === 1
+    const visualId = pistol ? 'usp' : 'ak47'
+    if (!this.local && !this.npcArt) {
+      const art = npcWeaponArt(visualId)
+      if (art) {
+        this.npcArt = art.clone(true)
+        this.npcArt.name = 'npc-art-' + visualId
+        this.npcArt.traverse(o => {
+          if (o instanceof T.Mesh) { o.castShadow = false; o.receiveShadow = true }
+        })
+        this.gun.add(this.npcArt)
+        this.npcMagHome = this.npcArt.getObjectByName('mag')?.position.clone()
+        // The visible legacy prop stays present until the correct class LOD
+        // has decoded. Hide meshes only; retain existing animated hands.
+        for (const mesh of this.legacyWeaponMeshes) mesh.visible = false
+      }
+    }
     const cycle = (time + (pistol ? 4 : 0)) % 10
     const reload =
       !contacts && cycle >= 6 && cycle <= 8
@@ -573,6 +608,9 @@ export class Actor {
     )
     const magazine = this.gun.getObjectByName('mag')!
     magazine.position.y = (pistol ? -2 : -1) - pull * 15
+    const visibleMagazine = this.npcArt?.getObjectByName('mag')
+    if (visibleMagazine && this.npcMagHome)
+      visibleMagazine.position.copy(this.npcMagHome).add(new V(0,-pull*15,0))
     this.gun.getObjectByName('bolt')!.position.z = shot * 3.6
     this.gun.rotation.set(
       (pistol ? 0.12 : 0.17) +
@@ -589,14 +627,25 @@ export class Actor {
       right.position.fromArray(base.right)
       left.position.fromArray(base.left)
       if (!pistol) left.position.z = -23
+      const fit = this.npcArt && downloadedGripFits[visualId]
+      if (fit) {
+        right.position.add(new V(...fit.right))
+        right.rotation.set(...fit.rightTilt)
+        right.scale.set(...fit.rightScale)
+        left.rotation.set(...fit.leftTilt)
+        left.scale.set(...fit.leftScale)
+        if (!pistol && Array.isArray(this.npcArt!.userData.visualSupport))
+          left.position.fromArray(this.npcArt!.userData.visualSupport)
+        left.position.add(new V(...fit.left))
+        if (pistol) left.position.add(new V(...fit.right))
+      }
       left.position.lerp(
-        magazine.position
-          .clone()
-          .add(pistol ? new V(0, -4, 1) : new V(0, -8, -1)),
+        visibleMagazine ? visibleMagazine.position : magazine.position
+          .clone().add(pistol ? new V(0, -4, 1) : new V(0, -8, -1)),
         transition,
       )
       left.position.x -= Math.sin(transition * Math.PI) * 8
-      left.rotation.y = pistol ? 0 : -transition * 1.35
+      left.rotation.y = (fit ? fit.leftTilt[1] : 0) + (pistol ? 0 : -transition * 1.35)
       this.reach(-1, right, base.trigger)
       this.reach(1, left, base.support)
     }

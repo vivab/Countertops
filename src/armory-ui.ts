@@ -4,9 +4,11 @@ import {
   type WeaponCategory,
 } from './weapon-catalog'
 import { MATCH_ITEMS } from './match-items'
+import { armoryIconUrl } from './armory-icons'
+import './armory-icons.css'
 
 type Group =
-  Exclude<WeaponCategory, 'knives'> | 'equipment' | 'grenades' | 'quick'
+  WeaponCategory | 'equipment' | 'grenades' | 'quick'
 export type ArmoryState = {
   team: 0 | 1
   mode: 'match' | 'training' | 'tdm'
@@ -22,7 +24,7 @@ type Item = {
   category: string
 }
 const items: readonly Item[] = [
-  ...WEAPONS.filter((w) => w.slot !== 2),
+  ...WEAPONS,
   ...MATCH_ITEMS,
 ]
 const names: Record<Group, string> = {
@@ -39,6 +41,7 @@ const groups: Group[] = [
   'snipers',
   'shotguns',
   'machineguns',
+  'knives',
   'grenades',
   'equipment',
 ]
@@ -160,7 +163,8 @@ export class ArmoryPanel {
     this.grid.replaceChildren(
       ...shown.map((d) => {
         const inBag = (state.utilityInventory?.[d.id] ?? 0) > 0
-        const bought = free ? inBag : owned.includes(d.id) || inBag
+        const standard = d.category === 'knives'
+        const bought = standard || (free ? inBag : owned.includes(d.id) || inBag)
         const poor = !free && state.money < d.price
         const b = element('button', 'armory-card')
         b.type = 'button'
@@ -177,7 +181,7 @@ export class ArmoryPanel {
           element(
             'span',
             'armory-price',
-            free ? 'БЕСПЛАТНО' : '$' + d.price.toLocaleString('ru-RU'),
+            standard ? 'ШТАТНЫЙ' : free ? 'БЕСПЛАТНО' : '$' + d.price.toLocaleString('ru-RU'),
           ),
         )
         const meta = element(
@@ -196,7 +200,22 @@ export class ArmoryPanel {
                 ? 'Выбрать  →'
                 : 'Купить  →',
         )
-        b.append(top, element('strong', 'armory-item-name', d.name), meta, foot)
+        b.append(top)
+        const icon = armoryIconUrl(d.id)
+        if (icon) {
+          const art = element('span', 'armory-card-art')
+          const img = element('img')
+          img.alt = ''
+          img.width = 256
+          img.height = 128
+          img.draggable = false
+          img.decoding = 'async'
+          img.onerror = () => { art.hidden = true }
+          img.src = icon
+          art.append(img)
+          b.append(art)
+        }
+        b.append(element('strong', 'armory-item-name', d.name), meta, foot)
         b.setAttribute(
           'aria-label',
           [

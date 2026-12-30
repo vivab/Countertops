@@ -1433,3 +1433,119 @@ body.qasr-home #menu h1 small{color:#aac9e2}
  #home-mode-picker .classic-mode-actions{padding:10px 12px 12px;}
  #home-mode-back{min-width:86px}
 }
+
+/* 0.7.2 — one independent circular control for the equipped loadout and one
+   for utility. A held drag captures only that contact, never the joystick. */
+#hud { --equipment-trigger:clamp(43px,12vh,56px);}
+#hud #weapons {gap:0;align-items:flex-start;}
+#hud #weapons #weapon-select, #hud #utility-select {
+  width:var(--equipment-trigger);height:var(--equipment-trigger);
+  min-height:0;min-width:0;max-width:none;padding:3px;box-sizing:border-box;
+  background:#142637e8;border:1px solid #a6bfd7a6;border-radius:50%;
+  color:#e4edf7;display:flex;flex-direction:column;justify-content:center;align-items:center;
+  gap:1px;line-height:1;
+  touch-action:none;user-select:none;overflow:hidden;
+}
+#hud #weapons #weapon-select svg,#hud #utility-select svg{
+  width:68%;height:46%;flex:none;fill:#dce7f1;stroke:#dce7f1;stroke-width:.7;
+}
+#hud #weapon-select small{
+  color:#e0eaf5;font:600 clamp(6px,1.8vh,9px)/1 Arial;letter-spacing:.015em;
+  max-width:100%;
+}
+#hud #utility-name{
+  font:500 clamp(7px,2vh,9px)/1.07 Arial;max-width:100%;text-align:center;
+  overflow-wrap:anywhere;white-space:normal;
+}
+#hud #utility-select svg{width:53%;height:42%;}
+#hud #weapons #weapon-select.active,#hud #utility-select.active{
+ background:#3a5774ed;border-color:#c1ddf5;box-shadow:0 0 0 2px #8fbcd66c;
+}
+#hud #weapon-select:disabled,#hud #utility-select:disabled{opacity:.55;}
+#hud #weapons #weapon-select::after{display:none;pointer-events:none}
+#hud #utility-belt{
+  display:flex;align-items:center;gap:6px;max-width:none;bottom:var(--b);
+}
+#hud #utility-throw{
+  min-height:35px;padding:4px 9px;border-radius:5px;background:#1a2e3fdb;
+  border:1px solid #8daabd8f;color:#e3edf6;
+  font:600 clamp(10px,2.6vh,12px)/1 Arial;
+}
+#hud #qasr-economy,#hud #free-armory{
+  top:calc(var(--top,4vh) + var(--equipment-trigger) + 6px);
+}
+#hud:has(#utility-belt:not([hidden])) #objective-action{
+ bottom:calc(var(--b) + var(--equipment-trigger) + 7px);
+}
+
+/* This layer is not a screen-wide scrim: while held it is entirely
+   pointer-transparent, including the painted wedges and item labels. */
+#hud > .radial-wheel{
+  position:absolute; inset:auto; transform:none; padding:0; margin:0;
+  display:block;z-index:11;pointer-events:none;touch-action:none;
+  background:transparent;border:0;border-radius:50%;max-height:none;max-width:none;
+  box-shadow:0 7px 24px #07111b8f;
+}
+#hud > .radial-wheel[hidden]{display:none!important}
+#hud .radial-wheel * {touch-action:none;user-select:none}
+#hud .radial-wheel .wheel-slices{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:none;pointer-events:none;overflow:visible;}
+#hud .radial-wheel .wheel-slices path{
+  fill:#1b2c3fed;stroke:#799bb8c0;stroke-width:1.05;pointer-events:none;
+  transition:fill .06s ease;
+}
+#hud .radial-wheel .wheel-slices path.current{
+  fill:#30475bea;stroke:#b5cfe6;stroke-width:1.6;
+}
+#hud .radial-wheel .wheel-slices path.hovered{
+  fill:#577fa5f5;stroke:#daebfa;stroke-width:1.9;
+}
+#hud .radial-wheel .wheel-slices path.unavailable{
+  fill:#111e2be6;stroke:#52677b80;stroke-width:.9;
+}
+#hud .radial-wheel .wheel-item{
+  position:absolute;width:27%;min-height:0;min-width:0;height:auto;padding:2px;box-sizing:border-box;
+  display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;
+  transform:translate(-50%,-50%);border:0;border-radius:6px;background:transparent;
+  color:#e4edf5;font:600 11px/1.05 Arial;text-align:center;pointer-events:none;
+}
+#hud .radial-wheel[data-count="1"] .wheel-item{width:40%}
+#hud .radial-wheel[data-count="2"] .wheel-item{width:36%}
+#hud .radial-wheel[data-count="3"] .wheel-item{width:33%}
+#hud .radial-wheel .wheel-item .wheel-preview,#hud .radial-wheel .wheel-item .wheel-icon{
+  max-width:84%;width:68px;height:34px;object-fit:contain;display:block;flex:none;
+  stroke:#d4e3ef;fill:#d4e3ef;stroke-width:.7;pointer-events:none;
+}
+#hud .radial-wheel .wheel-item .wheel-preview[hidden],#hud .radial-wheel .wheel-item .wheel-icon[hidden]{display:none!important}
+#hud .radial-wheel .wheel-item-name{
+  max-width:100%;font:600 clamp(9px,2.85vh,12px)/1.08 Arial;color:inherit;
+  overflow-wrap:anywhere;white-space:normal;
+}
+#hud .radial-wheel .wheel-item-detail{
+  font:500 10px/1 Arial;color:#c1d5e6;white-space:nowrap;letter-spacing:.015em;
+}
+#hud .radial-wheel .wheel-item:disabled{opacity:.42}
+#hud .radial-wheel .wheel-item.hovered{color:#fff}
+#hud .radial-wheel .wheel-center{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:32%;height:32%;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:5px;
+  border-radius:50%;background:#102030ef;color:#eff4fa;border:1px solid #92b3ce;
+  pointer-events:none;overflow:hidden;
+}
+#hud .radial-wheel .wheel-center-title{font:600 9px/1.1 Arial;letter-spacing:.07em;color:#aac0d4}
+#hud .radial-wheel .wheel-center-copy{font:600 clamp(9px,2.7vh,12px)/1.15 Arial;color:#dfebf7;text-align:center;overflow-wrap:anywhere;}
+#hud .radial-wheel[data-state="latched"] .wheel-center,
+#hud .radial-wheel[data-state="latched"] .wheel-item:not(:disabled),
+#hud .radial-wheel[data-state="latched"] .wheel-slices path:not(.unavailable){
+ pointer-events:auto;cursor:pointer;
+}
+#hud .radial-wheel[data-state="latched"] .wheel-item:focus-visible,
+#hud .radial-wheel[data-state="latched"] .wheel-center:focus-visible{
+ outline:1px solid #d5e7f8;outline-offset:1px;
+}
+#hud .radial-wheel[data-state="held"] *{pointer-events:none!important}
+@media(max-height:360px) {
+ #hud {--equipment-trigger:42px}
+ #hud .radial-wheel .wheel-item .wheel-preview,#hud .radial-wheel .wheel-item .wheel-icon{width:58px;height:28px}
+ #hud .radial-wheel .wheel-item-name{font-size:10px}
+ #hud .radial-wheel .wheel-item-detail{font-size:9px}
+}

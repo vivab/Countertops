@@ -2,6 +2,7 @@ import * as T from "three";
 import R from "@dimforge/rapier3d-compat";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { texture } from "./models";
+import { environmentMaps } from "./environment-materials";
 import type { Surface } from "./range";
 import {
   QASR_BOUNDS,
@@ -13,20 +14,20 @@ import {
 } from "./qasr-layout";
 
 type Finish =
-  "sand" | "stone" | "paving" | "wood" | "cloth" | "trim" | "dark" | "leaf";
+  "sand" | "stone" | "plaster" | "paving" | "wood" | "cloth" | "trim" | "dark" | "leaf";
 const V = T.Vector3;
 const tau = Math.PI * 2;
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 const tint = {
-  sandstone: 0xf0cd9d,
-  pale: 0xf5dfb9,
-  ochre: 0xd9aa76,
-  dust: 0xdfbb8b,
-  shadow: 0x9a7957,
-  oak: 0x9a6f42,
-  darkWood: 0x69543d,
-  teal: 0x376b70,
-  terra: 0xa1513c,
+  sandstone: 0xe7d2b3,
+  pale: 0xe8dec9,
+  ochre: 0xc3ac91,
+  dust: 0xd3c2a3,
+  shadow: 0x837568,
+  oak: 0xa48963,
+  darkWood: 0x675a49,
+  teal: 0x597878,
+  terra: 0xa46654,
 };
 function random(seed: number) {
   return () => {
@@ -35,88 +36,7 @@ function random(seed: number) {
   };
 }
 
-// Original procedural tiling, not a texture copied from another game. The
-// color and shading are already present in the tiles and static vertices;
-// only a modest dynamic sun shadow pass is needed.
-function tile(kind: "sand" | "stone" | "paving" | "wood" | "cloth") {
-  const rng = random(
-    { sand: 81, stone: 57, paving: 39, wood: 24, cloth: 13 }[kind],
-  );
-  return texture((c) => {
-    const size = c.canvas.width;
-    const gray = (l: number) => `rgb(${l | 0},${l | 0},${l | 0})`;
-    c.fillStyle = gray(kind === "sand" ? 223 : 181);
-    c.fillRect(0, 0, size, size);
-    if (kind === "stone" || kind === "paving") {
-      const nx = kind === "stone" ? 2 : 5;
-      const ny = kind === "stone" ? 4 : 5;
-      const w = size / nx,
-        h = size / ny;
-      const mortar = kind === "stone" ? 2.7 : 3.8;
-      for (let j = 0; j < ny; j++)
-        for (let i = -1; i <= nx; i++) {
-          const x = (i + (j % 2 ? 0.5 : 0)) * w,
-            y = j * h;
-          const l = 206 + rng() * 37;
-          c.fillStyle = gray(l);
-          c.fillRect(x + mortar, y + mortar, w - mortar * 2, h - mortar * 2);
-          c.fillStyle = "#ffffff27";
-          c.fillRect(x + mortar, y + mortar, w - mortar * 2, 1.9);
-          c.fillStyle = "#2c1e111e";
-          c.fillRect(x + mortar, y + h - mortar - 2, w - mortar * 2, 2);
-          for (let k = 0; k < 15; k++) {
-            c.fillStyle = k % 2 ? "#ffffff09" : "#3528180d";
-            c.fillRect(
-              x + mortar + rng() * (w - mortar * 2),
-              y + mortar + rng() * (h - mortar * 2),
-              rng() * 13 + 1,
-              rng() * 3 + 1,
-            );
-          }
-        }
-    } else if (kind === "wood") {
-      for (let i = 0; i < 5; i++) {
-        c.fillStyle = gray(203 + rng() * 30);
-        c.fillRect((i * size) / 5 + 2, 1, size / 5 - 4, size - 2);
-      }
-      for (let i = 0; i < 200; i++) {
-        const x = rng() * size;
-        c.strokeStyle = i % 4 === 0 ? "#3d30203e" : "#ffffff1a";
-        c.lineWidth = rng() * 1.1 + 0.5;
-        c.beginPath();
-        c.moveTo(x, 0);
-        c.bezierCurveTo(x + 5, size * 0.35, x - 5, size * 0.67, x, size);
-        c.stroke();
-      }
-    } else if (kind === "cloth") {
-      for (let i = 0; i < 8; i++) {
-        c.fillStyle = gray(i % 2 ? 230 : 190);
-        c.fillRect((i * size) / 8, 0, size / 8, size);
-      }
-    }
-    const marks = kind === "sand" ? 8000 : 4200;
-    for (let i = 0; i < marks; i++) {
-      c.fillStyle = i % 3 === 0 ? "#39261918" : "#ffffff20";
-      c.fillRect(
-        rng() * size,
-        rng() * size,
-        1 + rng() * 2.2,
-        0.6 + rng() * 1.5,
-      );
-    }
-    for (let i = 0; i < 30; i++) {
-      const x = rng() * size,
-        y = rng() * size,
-        r = 9 + rng() * 23;
-      const g = c.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, i % 2 ? "#ffffff12" : "#34240f13");
-      g.addColorStop(1, "#ffffff00");
-      c.fillStyle = g;
-      c.fillRect(x - r, y - r, r * 2, r * 2);
-    }
-  }, 256);
-}
-
+// PBR surface maps are local CC0 assets; geometry remains collision-aligned.
 class CityArt {
   private batches = new Map<Finish, T.BufferGeometry[]>();
   private materials = new Map<Finish, T.MeshStandardMaterial>();
@@ -124,6 +44,7 @@ class CityArt {
     for (const kind of [
       "sand",
       "stone",
+      "plaster",
       "paving",
       "wood",
       "cloth",
@@ -131,14 +52,12 @@ class CityArt {
       "dark",
       "leaf",
     ] as Finish[]) {
-      const map =
-        kind === "trim" || kind === "dark" || kind === "leaf"
-          ? null
-          : tile(kind);
+      const maps: Partial<ReturnType<typeof environmentMaps>> = kind === "dark" || kind === "leaf" ? {} : environmentMaps(kind === "trim" ? "plaster" : kind);
+      if (kind === "trim" && maps.normalScale) maps.normalScale.multiplyScalar(.45);
       const m = new T.MeshStandardMaterial({
-        map,
+        ...maps,
         vertexColors: true,
-        roughness: kind === "cloth" || kind === "sand" ? 0.95 : 0.83,
+        roughness: kind === "wood" ? .84 : kind === "cloth" || kind === "sand" ? .97 : .91,
         metalness: 0,
         side: kind === "cloth" || kind === "leaf" ? T.DoubleSide : T.FrontSide,
       });
@@ -162,22 +81,14 @@ class CityArt {
       gg.getAttribute("uv") ||
       new T.Float32BufferAttribute(new Float32Array(p.count * 2), 2);
     if (!localUV) {
-      const size =
-        finish === "stone"
-          ? 2.4
-          : finish === "paving"
-            ? 2.8
-            : finish === "wood"
-              ? 1.4
-              : 5.2;
+      // World-scale projection prevents stretched textures across blocks.
+      const tileX = finish === "stone" ? 3 : finish === "paving" ? 1.8 : finish === "wood" ? 1.4 : finish === "cloth" ? .8 : finish === "plaster" || finish === "trim" ? 2.1 : 3.2;
+      const tileY = finish === "stone" ? 1.5 : tileX;
       for (let i = 0; i < p.count; i++) {
-        const nx = Math.abs(n.getX(i)),
-          ny = Math.abs(n.getY(i)),
-          nz = Math.abs(n.getZ(i));
-        if (ny > Math.max(nx, nz))
-          uv.setXY(i, p.getX(i) / size, p.getZ(i) / size);
-        else if (nx > nz) uv.setXY(i, p.getZ(i) / size, p.getY(i) / size);
-        else uv.setXY(i, p.getX(i) / size, p.getY(i) / size);
+        const nx = Math.abs(n.getX(i)), ny = Math.abs(n.getY(i)), nz = Math.abs(n.getZ(i));
+        if (ny > Math.max(nx, nz)) uv.setXY(i, p.getX(i) / tileX, p.getZ(i) / tileX);
+        else if (nx > nz) uv.setXY(i, p.getZ(i) / tileX, p.getY(i) / tileY);
+        else uv.setXY(i, p.getX(i) / tileX, p.getY(i) / tileY);
       }
     }
     gg.setAttribute("uv", uv);
@@ -189,8 +100,11 @@ class CityArt {
         0,
         1,
       );
-      const side = n.getY(i) > 0.6 ? 1.03 : n.getY(i) < -0.5 ? 0.82 : 1;
-      const light = side * (1 - bottomShade * (1 - t));
+      const side = n.getY(i) > 0.6 ? 1.02 : n.getY(i) < -0.5 ? 0.76 : 0.98;
+      const weather = 0.94 + Math.sin(p.getX(i) * .19 + Math.cos(p.getZ(i) * .21)) * .055 + Math.sin(p.getY(i) * .64 + p.getZ(i) * .11) * .038;
+      const footDirt = Math.exp(-Math.max(0,p.getY(i)-b.min.y) * 1.5);
+      const weatherPatch = (finish === "plaster" && bottomShade > 0) ? (Math.sin(p.getX(i)*1.6+p.getZ(i)*1.3)*.035+Math.cos(p.getY(i)*3.1+p.getX(i)*.67)*.024) : 0;
+      const light = side * (weather + weatherPatch) * (1 - bottomShade * Math.max(footDirt, Math.pow(1 - t, 3) * .5));
       colors[i * 3] = c.r * light;
       colors[i * 3 + 1] = c.g * light;
       colors[i * 3 + 2] = c.b * light;
@@ -215,11 +129,15 @@ class CityArt {
     ry = 0,
     rz = 0,
   ) {
-    const g = new T.BoxGeometry(w, h, d);
+    // Taller architectural solids subdivide only their visible faces so baked
+    // grime fades naturally at the wall foot instead of a flat color gradient.
+    const weathered = (finish === "stone" || finish === "plaster") && h > 2.5;
+    const subdivisions = (length:number, interval:number)=>weathered ? Math.max(1,Math.min(7,Math.ceil(length/interval))) : 1;
+    const g = new T.BoxGeometry(w,h,d,subdivisions(w,2.4),subdivisions(h,.85),subdivisions(d,2.4));
     g.rotateZ(rz);
     g.rotateY(ry);
     g.translate(x, y, z);
-    this.add(g, finish, color, false, finish === "stone" && h > 1 ? 0.2 : 0);
+    this.add(g, finish, color, false, (finish === "stone" || finish === "plaster") && h > 1 ? 0.29 : 0);
   }
   cylinder(
     x: number,
@@ -260,12 +178,17 @@ function sky(scene: T.Scene) {
       vertexShader:
         "varying vec3 v;void main(){v=position;vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=vec4(p.xy,p.w*.9999,p.w);}",
       fragmentShader: `varying vec3 v;
+      float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+      float noise(vec2 p){vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);}
       void main(){
         vec3 dir=normalize(v);float h=max(dir.y,0.);
-        vec3 c=mix(vec3(.86,.78,.62),vec3(.39,.66,.82),pow(h,.48));
-        float mist=sin(dir.x*7.+dir.z*4.)*.5+.5;
-        c=mix(c,vec3(.95,.88,.72),pow(1.-h,5.)*(.21+mist*.12));
-        c+=vec3(.22,.15,.06)*pow(max(dot(dir,normalize(vec3(-.6,.65,-.4))),0.),14.);
+        vec3 c=mix(vec3(.83,.79,.70),vec3(.31,.53,.73),pow(h,.48));
+        vec2 uv=dir.xz/(h+.19);
+        float cloud=noise(uv*1.6)*.57+noise(uv*4.3)*.28+noise(uv*8.6)*.15;
+        c=mix(c,vec3(.92,.9,.85),smoothstep(.59,.87,cloud)*.22*smoothstep(.04,.3,h));
+        float sd=max(dot(dir,normalize(vec3(-60.,53.,-43.))),0.);
+        c+=vec3(.105,.077,.035)*pow(sd,11.);
+        c=mix(c,vec3(.99,.95,.8),smoothstep(.99965,.99987,sd));
         gl_FragColor=vec4(c,1.);
       }`,
     }),
@@ -468,6 +391,16 @@ function panel(
     tint.darkWood,
     ry,
   );
+  // Recessed weathered shutters and a shallow sandstone sill. The detailed
+  // aperture stays essentially flush; no fake door or player obstacle.
+  for (let k=0;k<4;k++) {
+    const u=(k-1.5)*w*.19;
+    art.box(x + Math.cos(ry)*u + frontX*.018,
+      y + h*.31, z-Math.sin(ry)*u + frontZ*.018,
+      w*.145, h*.55, .014, "wood", k%2 ? 0x776b56 : 0x665c4d, ry);
+  }
+  art.box(x+frontX*.022,y+.025,z+frontZ*.022,w*1.15,.085,.07,"trim",tint.ochre,ry);
+
 }
 
 function facade(art: CityArt, s: QasrSolid, accent: number) {
@@ -723,6 +656,14 @@ function gateFacade(
     tint.oak,
     ry,
   );
+  art.box(x+sx*.045,height*.47,z+sz*.045,.024,height*.88,.013,"dark",0x514b44,ry);
+  for (const yy of [height*.3,height*.76]) {
+    for (let k=0;k<8;k++) {
+      const u=(k-3.5)*width*.112;
+      art.box(x+ux*u+sx*.075,yy,z+uz*u+sz*.075,.037,.037,.014,"dark",0x4c4940,ry,Math.PI*.25);
+    }
+  }
+
 }
 
 function awning(art: CityArt, s: QasrSolid, ry: number, color: number) {
@@ -809,49 +750,29 @@ function palm(
     0x927249,
     true,
   );
-  for (let i = 0; i < 8; i++) {
-    const theta = (i * tau) / 8 + rng() * 0.3,
-      size = 1.4 + rng() * 0.75;
-    const dir = new V(Math.cos(theta), 0, Math.sin(theta)),
-      side = new V(-dir.z, 0, dir.x);
-    const p: number[] = [],
-      uv: number[] = [],
-      idx: number[] = [];
-    for (let j = 0; j <= 10; j++) {
-      const t = j / 10,
-        width = Math.sin(Math.PI * t) * 0.34 * (1 - t * 0.23);
-      const c = tip.clone().addScaledVector(dir, t * size);
-      c.y += 0.75 * Math.sin(t * Math.PI) - t * t * 0.65;
-      for (const s of [-1, 0, 1]) {
-        const v = c.clone().addScaledVector(side, s * width);
-        if (s !== 0) v.y -= 0.1 * Math.sin(t * Math.PI);
-        p.push(...v.toArray());
-        uv.push((s + 1) / 2, t);
-      }
-      if (j) {
-        const k = j * 3;
-        idx.push(
-          k - 3,
-          k,
-          k - 2,
-          k - 2,
-          k,
-          k + 1,
-          k - 2,
-          k + 1,
-          k - 1,
-          k - 1,
-          k + 1,
-          k + 2,
-        );
+  // Narrow feathered palms instead of uniformly solid banana-like blades.
+  // One merged leaf batch: 9 stems, paired leaflets, around 450 triangles/tree.
+  for (let i=0;i<9;i++) {
+    const theta=i*tau/9+rng()*.3, size=1.5+rng()*.7;
+    const dir=new V(Math.cos(theta),0,Math.sin(theta)), side=new V(-dir.z,0,dir.x);
+    const center=(t:number)=>tip.clone().addScaledVector(dir,t*size).add(new V(0,.66*Math.sin(t*Math.PI)-t*t*.72,0));
+    const p:number[]=[], uv:number[]=[];
+    const tri=(a:T.Vector3,b:T.Vector3,c:T.Vector3)=>{p.push(...a.toArray(),...b.toArray(),...c.toArray());uv.push(0,0,.5,1,1,0);};
+    for(let j=0;j<10;j++) {
+      const t=j/10,c=center(t), next=center((j+1)/10), w=.023*(1-t*.7);
+      const a=c.clone().addScaledVector(side,-w),b=c.clone().addScaledVector(side,w),d=next.clone().addScaledVector(side,w*.9),e=next.clone().addScaledVector(side,-w*.9);
+      tri(a,b,d);tri(a,d,e);
+      if(!j)continue;
+      for(const sign of [-1,1]){
+        const l=Math.sin(t*Math.PI)*(.38+.08*rng())*(1-t*.3), leafTip=c.clone().addScaledVector(side,sign*l).addScaledVector(dir,l*.45);
+        leafTip.y-=l*.4;
+        const baseA=c.clone().addScaledVector(dir,-.034),baseB=c.clone().addScaledVector(dir,.035),mid=c.clone().lerp(leafTip,.56);
+        mid.y+=.05; const midA=mid.clone().addScaledVector(dir,-.027),midB=mid.clone().addScaledVector(dir,.036);
+        tri(baseA,baseB,midB);tri(baseA,midB,midA);tri(midA,midB,leafTip);
       }
     }
-    const g = new T.BufferGeometry();
-    g.setAttribute("position", new T.Float32BufferAttribute(p, 3));
-    g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    art.add(g, "leaf", i % 2 ? 0x536d35 : 0x708c44, true);
+    const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(p,3));g.setAttribute("uv",new T.Float32BufferAttribute(uv,2));g.computeVertexNormals();
+    art.add(g,"leaf",i%2?0x5d7144:0x788e52,true);
   }
 }
 
@@ -1202,18 +1123,18 @@ function fencedScreen(art: CityArt, s: QasrSolid) {
 
 /** A static desert-city stage, generated from the same pure solids used by
  * the graybox / navigation checks. No extra collision obstacles are invented
- * by the art pass. All texture maps and geometry are original. */
+ * by the art pass. Geometry is original; PBR surfaces credited separately. */
 export class QasrMap {
   surfaces = new Map<number, Surface>();
   targets: { mesh: T.Mesh; collider: R.Collider }[] = [];
-  sun = new T.DirectionalLight(0xffe6bc, 3.25);
+  sun = new T.DirectionalLight(0xffefd7, 2.55);
   constructor(scene: T.Scene, world: R.World) {
     const art = new CityArt(scene);
-    scene.fog = new T.Fog(0xc9bd9f, 58, 125);
+    scene.fog = new T.Fog(0xd0c8b7, 64, 135);
     sky(scene);
-    scene.add(new T.HemisphereLight(0xd0e9fa, 0xbba37b, 1.16), this.sun);
+    scene.add(new T.HemisphereLight(0xc9def0, 0x9d8b73, .94), this.sun);
     scene.environmentIntensity = 0.37;
-    this.sun.position.set(-53, 65, -38);
+    this.sun.position.set(-60, 53, -43);
     this.sun.castShadow = true;
     Object.assign(this.sun.shadow.camera, {
       left: -64,
@@ -1238,7 +1159,9 @@ export class QasrMap {
     this.surfaces.set(ground.handle, "stone");
     // One uninterrupted dune plane, so the irregular playable walls do not
     // sit on a telltale square plinth in overhead or elevated views.
-    art.box(0, -0.25, 0, 206, 0.5, 206, "sand", tint.dust);
+    const groundArt = new T.PlaneGeometry(206, 206, 24, 24);
+    groundArt.rotateX(-Math.PI / 2);
+    art.add(groundArt, "sand", tint.dust);
     // Graybox first: every rectangular level solid becomes exactly one
     // physics collider, located independently of the visual decoration.
     for (const s of QASR_SOLIDS) {
@@ -1275,7 +1198,7 @@ export class QasrMap {
             ? tint.pale
             : variation < 0.65
               ? tint.sandstone
-              : 0xe9c291;
+              : 0xd3b99a;
       if (s.kind === "cover") {
         if (s.id.includes("stall"))
           marketStall(art, s, s.x < 0 ? tint.teal : tint.terra);
@@ -1301,13 +1224,14 @@ export class QasrMap {
         continue;
       }
       const districtColor = s.id.startsWith("indigo") || s.id.startsWith("canal-")
-        ? 0xa9bbc0
+        ? 0xb0b9ba
         : s.id.startsWith("arcade") || s.id.startsWith("caravan-")
-          ? 0xe8b58d
+          ? 0xd1ae92
           : s.id.startsWith("bathhouse")
             ? 0xc1bba4
             : color;
-      art.box(s.x, y + s.h / 2, s.z, s.w, s.h, s.d, "stone", districtColor);
+      const plastered = s.kind !== "step" && s.kind !== "terrace" && s.kind !== "well" && s.kind !== "column" && s.kind !== "arch" && s.kind !== "wall" && (variation < .68 || s.id.startsWith("bathhouse"));
+      art.box(s.x, y + s.h / 2, s.z, s.w, s.h, s.d, plastered ? "plaster" : "stone", districtColor);
       if (s.kind === "step") {
         art.box(s.x, top + 0.004, s.z, s.w, 0.008, s.d, "paving", tint.pale);
         continue;
@@ -1480,16 +1404,18 @@ export class QasrMap {
       [2.4,-40.0],
     ].entries())
       palm(art, p[0], p[1], 0, 5.9 + (i % 3) * 0.65, 130 + i * 19);
-    // Distant low-poly desert ridges around the city perimeter.
-    for (let i = 0; i < 20; i++) {
-      const a = (i * tau) / 20,
-        dist = 78 + (i % 3) * 6;
-      const g = new T.ConeGeometry(9 + (i % 4) * 2, 6 + (i % 5) * 1.6, 6);
-      g.scale(1.6, 0.75, 1);
-      g.rotateY(a + 0.25);
-      g.translate(Math.cos(a) * dist, 1, Math.sin(a) * dist);
-      art.add(g, "sand", i % 2 ? 0xc4a47f : 0xceae8a);
+    // Continuous eroded desert skyline beyond the playable perimeter; avoid
+    // the repeated faceted cone silhouettes of the early graybox.
+    const ridge = new T.BufferGeometry(), rp:number[]=[], ru:number[]=[], ri:number[]=[];
+    for(let i=0;i<=128;i++) {
+      const a=i/128*tau, h=4.5+2.6*Math.sin(a*3+1.6)+1.2*Math.sin(a*8-.4)+.75*Math.sin(a*19);
+      for (const [radius,height] of [[73,0],[83,Math.max(1.7,h)],[99,0]]) {
+        rp.push(Math.cos(a)*radius,height,Math.sin(a)*radius);ru.push(i/128,height/8);
+      }
+      if(i)for(let k=0;k<2;k++){const a=i*3+k,b=a-3;ri.push(b,a,a+1,b,a+1,b+1);}
     }
+    ridge.setAttribute("position",new T.Float32BufferAttribute(rp,3)); ridge.setAttribute("uv",new T.Float32BufferAttribute(ru,2));ridge.setIndex(ri);ridge.computeVertexNormals();
+    art.add(ridge,"sand",0xbba68c);
     districtArt(art);
     art.finish();
     for (const zone of QASR_ZONES) {

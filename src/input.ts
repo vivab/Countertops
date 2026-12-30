@@ -1,3 +1,8 @@
+import { armoryIconUrl } from './armory-icons'
+import { RadialWheel } from './radial-wheel'
+import { weaponWheelIcon } from './wheel-icons'
+import type { WeaponCategory } from './weapon-catalog'
+
 export const el = (id: string) => document.getElementById(id)!
 const field = (id: string) => el(id) as HTMLInputElement & HTMLSelectElement
 // Browsers and embedded web views may deny persistent storage. Settings still
@@ -29,11 +34,14 @@ const icons: Record<string, string> = {
   alt: 'M4 7h16l-4-4M20 17H4l4 4',
   slow: 'M11 4a2 2 0 1 0 4 0a2 2 0 1 0-4 0M6 13l2-4 4-1 3 4h4M12 8l-2 6 5 3 1 5M10 14l-2 5-4 2',
 }
-const silhouettes = [
-  'M2 11l21-2 4-3h30l2 2h11V5h2v4h6v3H52q1 6 6 9l-7 2q-6-4-6-10h-9l-4 8h-5l2-8-7-1-18 7z',
-  'M23 4h35v7H43v5h-9l-2 7H22l4-13h-4z M35 11l-1 4h7v-4z',
-  'M9 10h21V6h3v3h39q-7 8-20 8H33v3h-3v-4H9z',
-]
+type WeaponWheelEntry = {
+  id: string
+  name: string
+  category: WeaponCategory
+  ammo: number
+  reserve: number
+  available: boolean
+}
 const codes: Record<string, string> = {
   Space: 'jump',
   KeyR: 'reload',
@@ -55,6 +63,8 @@ export class Controls {
   x = 0
   y = 0
   touchDuck = false
+  private weaponWheel!: RadialWheel
+  private wheelTriggerTag = ''
   get sensitivity() {
     return +field('sens').value * 0.00022
   }
@@ -72,10 +82,48 @@ export class Controls {
     this.held.add(k)
   }
   clear() {
+    this.weaponWheel?.cancel()
     this.held.clear()
     this.pressed.clear()
     this.x = this.y = this.dx = this.dy = 0
     el('stick').firstElementChild!.removeAttribute('style')
+  }
+  updateWeaponWheel(
+    entries: readonly WeaponWheelEntry[],
+    selected: number,
+    enabled: boolean,
+  ) {
+    this.weaponWheel.setItems(
+      entries.map((w, i) => ({
+        id: String(i),
+        name: w.available ? w.name : 'Основное',
+        icon: weaponWheelIcon[w.category],
+        image: w.available ? armoryIconUrl(w.id) : undefined,
+        detail: w.available
+          ? i === 2
+            ? ''
+            : w.ammo + ' / ' + w.reserve
+          : 'Не куплено',
+        available: w.available,
+      })),
+      String(selected),
+      enabled,
+    )
+    const w = entries[selected]
+    if (!w) return
+    const key = w.name + '|' + w.category
+    if (key !== this.wheelTriggerTag) {
+      this.wheelTriggerTag = key
+      const trigger = el('weapon-select')
+      trigger
+        .querySelector('path')
+        ?.setAttribute('d', weaponWheelIcon[w.category])
+      trigger.setAttribute(
+        'aria-label',
+        'Выбор оружия. Сейчас: ' + w.name + '. Удерживайте и проведите',
+      )
+      trigger.title = w.name
+    }
   }
   updateReloadButton(reload: boolean, busy: boolean) {
     const button = el('reload')
@@ -170,16 +218,16 @@ export class Controls {
       if (!keyHeld(action) && !Array.from(pointers.values()).includes(action))
         this.held.delete(action)
     }
-    silhouettes.forEach((d, i) => {
-      const b = document.createElement('button')
-      b.innerHTML =
-        '<svg viewBox="0 0 80 25"><path fill-rule="evenodd" d="' +
-        d +
-        '"/></svg>'
-      b.ariaLabel = ['АК-47', 'USP', 'Нож'][i]
-      b.onclick = () => this.pressed.add(String(i))
-      el('weapons').append(b)
-    })
+    this.weaponWheel = new RadialWheel(
+      el('weapon-select') as HTMLButtonElement,
+      el('weapon-wheel'),
+      'ОРУЖИЕ',
+      'slot',
+      (id) => {
+        if (!blocked()) this.pressed.add(id)
+      },
+      () => !blocked(),
+    )
     const mobile = el('mobile')
     for (const [key, x, y, s] of [
       ['fire', 1.42, 2.1, 1.56],

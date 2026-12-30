@@ -87,7 +87,7 @@ const side = (
   rightTilt: [pitch, 0.02, -0.025],
   leftTilt: [0.02, 0.025, 0.015],
   rightScale: [rightWidth, 0.98, 0.99],
-  leftScale: [0.975, 0.98, 0.98],
+  leftScale: [0.93, 0.96, 0.96],
   framing: frame,
   fingerCurl: 0.065,
 })
@@ -104,7 +104,7 @@ const blade = (right: Offset, frame: Offset): ViewGripFit => ({
 export const downloadedGripFits: Readonly<Record<string, ViewGripFit>> =
   Object.freeze({
     ak47: support([0, -0.55, -1.4], [0, 0.85, 1.1], -0.13, 0.96, 1),
-    usp: side([0, -0.55, 0.65], -0.075, sideFrame, 0.98),
+    usp: side([0, -0.15, 0.35], -0.06, [-0.45, 1.45, -2.3], 0.97, [-0.55, 0.35, -0.2]),
     'knife-ct': blade([0.06, 0, -0.22], [0, 0.6, -1.2]),
     'knife-t': blade([0.04, 0.02, -0.28], [0, 0.6, -1.2]),
     deagle: side([0, -0.52, 0.35], -0.1, sideFrame, 1.02),
@@ -125,8 +125,12 @@ export const downloadedGripFits: Readonly<Record<string, ViewGripFit>> =
       0.96,
       [-2, 2.45, -5.7],
     ),
-    m4: support([0, -0.9, -1.95], [0, 0.3, 1.3], -0.18, 0.99, 1),
-    m4a1: support([0, -2.0, 0.2], [0, 2.5, 0.7], -0.26, 1.07, 1.01),
+    m4: support([0, -0.45, -1.95], [0, 0.9, 1.3], -0.14, 0.99, 1),
+    m4a1: {
+      ...support([0, -2.05, 0.2], [0, 2.85, 0.7], -0.19, 1.04, 1.01,
+        [-2.4, 3.05, -12.4], 1.01),
+      rightScale: [1.01, 1.10, 0.99],
+    },
     akr12: support([0, -0.75, -1.55], [0, 0.65, 0.3], -0.13, 1.02, 1),
     galil: support([0, -0.4, -1.1], [0, 0.45, 0.8], -0.16, 1.02, 1),
     awp: support(
@@ -135,7 +139,7 @@ export const downloadedGripFits: Readonly<Record<string, ViewGripFit>> =
       -0.12,
       0.94,
       0.96,
-      [-1.85, 2.4, -5.0],
+      [-2.25, 2.45, -8.25],
     ),
     scout: support(
       [0, -1.55, -3.65],
@@ -143,7 +147,7 @@ export const downloadedGripFits: Readonly<Record<string, ViewGripFit>> =
       -0.14,
       0.89,
       0.92,
-      [-1.6, 2.6, -4.4],
+      [-1.8, 2.6, -6.65],
     ),
     g3sg1: support(
       [0, -0.85, -0.8],
@@ -151,7 +155,7 @@ export const downloadedGripFits: Readonly<Record<string, ViewGripFit>> =
       -0.15,
       0.93,
       0.95,
-      [-1.9, 2.35, -5.2],
+      [-2.2, 2.35, -7.7],
     ),
     sawedoff: support(
       [0, -0.3, 1.0],
@@ -178,7 +182,7 @@ export const downloadedGripFits: Readonly<Record<string, ViewGripFit>> =
       -0.17,
       0.97,
       0.94,
-      [-1.95, 2.7, -7.3],
+      [-2.3, 2.65, -10.0],
     ),
     mp5: support(
       [0, -2.2, 0.25],
@@ -202,7 +206,7 @@ export const downloadedGripFits: Readonly<Record<string, ViewGripFit>> =
       -0.09,
       0.99,
       0.97,
-      [-1.4, 2.0, -4],
+      [-3.0, 2.05, -13.1],
     ),
     mac10: support(
       [0, -0.2, -1.4],

@@ -1,5 +1,5 @@
 import { pose } from './motion'
-import { downloadedProp, downloadedArtState } from './downloaded-weapons'
+import { downloadedProp, downloadedArtState, warmEquippedWeaponArt } from './downloaded-weapons'
 import {
   DUAL_LANE,
   makeArenaProp,
@@ -222,7 +222,7 @@ function propMicro() {
 export async function kit() {
   const root = (
     await new GLTFLoader().loadAsync(
-      import.meta.env.BASE_URL + 'kit.glb?v=neutral6',
+      import.meta.env.BASE_URL + 'kit.glb?v=avatar08',
     )
   ).scene
   const metal = finish('dark'),
@@ -298,6 +298,33 @@ export async function kit() {
         break
     }
     if (o instanceof T.SkinnedMesh) o.frustumCulled = false
+  })
+  // Local procedural textile maps, shared by every NPC of the two teams.
+  // Non-synthetic cloth detail and understated multi-scale dye variation.
+  const uniform = (desert: boolean) => texture(c => {
+    const n=c.canvas.width, a=c.createImageData(n,n);
+    let seed=81257;
+    for(let y=0;y<n;y++) for(let x=0;x<n;x++){
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      const u=x/n*2*Math.PI,v=y/n*2*Math.PI;
+      const patch=Math.sin(u*3+Math.sin(v*4)*0.7)+0.4*Math.cos(v*5+Math.cos(u*2));
+      const weave=Math.sin((x+y)*Math.PI*0.5)*Math.cos((x-y)*Math.PI*0.5);
+      const l=221+patch*(desert?9:6)+weave*4+(seed/4294967296-0.5)*13;
+      a.data.set([l,l,l,255],4*(x+y*n));
+    }
+    c.putImageData(a,0,0);
+  },128)
+  const ctTextile=uniform(false),tTextile=uniform(true)
+  ctTextile.repeat.set(3,3);tTextile.repeat.set(3,3)
+  for(const name of ['ct','t']) root.getObjectByName(name)?.traverse(o=>{
+    if(!(o instanceof T.Mesh)||!(o.material instanceof T.MeshStandardMaterial))return
+    const m=o.material
+    if(!/^npc-(trousers|jacket|carrier|seam)/.test(m.name)) return
+    m.map=name==='ct'?ctTextile:tTextile
+    m.normalMap=normal
+    m.normalScale.setScalar(0.14)
+    m.roughness=0.92
+    m.metalness=0
   })
   // The same names occur on uniforms (e.g. oxide equipment details), so
   // material copies are scoped strictly to the three old prop roots.
@@ -418,6 +445,7 @@ export class View {
   pieces
   arms
   private propId = ''
+  private equippedArtKey = ''
   private holdingObjective = false
   private heldUtility: Exclude<ArenaPropKind, 'objective'> | null = null
   showObjective(holding: boolean) {
@@ -458,6 +486,15 @@ export class View {
   private right = new V()
   private forward = new V()
   private armMatrix = new T.Matrix4()
+  private handRight = new V()
+  private lastVisual = ''
+  private lastAction = ''
+  private lastProgress = 1
+  private transitionStart = -Infinity
+  private previousRigPosition = new V()
+  private previousRigRotation = new T.Quaternion()
+  private previousLeftPosition = new V()
+  private previousLeftRotation = new T.Quaternion()
   flash = new T.PointLight(0xff9d41, 0, 55)
   flare: T.Sprite
   constructor(make: Kit) {
@@ -542,6 +579,22 @@ export class View {
       a = carried ? '' : w.action,
       t = w.progress
     const id = carried ? 'carry-' + carried : w.gun.id
+    if (!carried) {
+      const equipped = w.loadout.map((item) => item.id)
+      const equippedKey = equipped.join('|') + ':' + id
+      if (equippedKey !== this.equippedArtKey) {
+        this.equippedArtKey = equippedKey
+        warmEquippedWeaponArt(equipped, id)
+        // The visual queue releases the old unequipped GLB resources; don't
+        // keep a stale scene object pointing at disposed textures/geometry.
+        for (const [key, variant] of this.variants) {
+          if (key.startsWith('asset-') && !equipped.includes(key.slice(6))) {
+            this.rig.remove(variant.gun)
+            this.variants.delete(key)
+          }
+        }
+      }
+    }
     const external = carried ? undefined : downloadedProp(id)
     const visualKey = external ? 'asset-' + id : id
     if (this.propId !== visualKey) {
@@ -638,6 +691,32 @@ export class View {
     const check = a === 'inspect' ? Math.sin(Math.PI * t) ** 2 : 0
     const slash = a === 'slash' ? Math.sin(Math.PI * Math.pow(t, 0.68)) ** 2 : 0
 
+    // Interrupted cosmetic clips return from their last visible pose instead
+    // of teleporting the entire model. A different prop always starts its
+    // own authored draw, so its hands can never blend through old geometry.
+    if (
+      visualKey !== this.lastVisual ||
+      time < this.motionTime ||
+      a === 'draw'
+    ) {
+      this.transitionStart = -Infinity
+    } else if (
+      a !== this.lastAction &&
+      this.lastAction &&
+      this.lastProgress < 0.96
+    ) {
+      this.previousRigPosition.copy(this.rig.position)
+      this.previousRigRotation.copy(this.rig.quaternion)
+      this.previousLeftPosition.copy(l.position)
+      this.previousLeftRotation.copy(l.quaternion)
+      this.transitionStart = time
+    }
+    this.lastVisual = visualKey
+    this.lastAction = a
+    this.lastProgress = t
+    const settle = Number.isFinite(this.transitionStart)
+      ? wave(time, this.transitionStart, this.transitionStart + 0.11)
+      : 1
     const dt =
       this.motionTime < 0 ? 1 / 60 : clamp(time - this.motionTime, 0, 0.1)
     this.motionTime = time
@@ -655,29 +734,35 @@ export class View {
       ? [2, -9.5, -47, 0.5, -0.1, 0.02]
       : carried
         ? [13, -11.5, -35, 0.12, -0.16, -0.05]
-        : dual && a === 'inspect'
-          ? // A paired inspection keeps both palms and both art props inside
-            // the camera. The single-sidearm roll would swing the mirrored
-            // hand past the near plane. Ease the pair back and tilt together;
-            // both grips continue to share their own unchanged art anchors.
+        : dual && (a === 'inspect' || a === 'reload' || a === 'draw')
+          ? // Paired art stays inside the same camera envelope in every
+            // clip, rather than borrowing a wide single-prop side roll.
             [
-              14.4 - 0.65 * check,
-              -6.1 + 1.65 * check,
-              -35.6 - 8.5 * check,
-              0.012 + 0.18 * check,
-              -0.025 + 0.13 * Math.sin(2 * Math.PI * t) * check,
-              -0.048 + 0.07 * Math.sin(2 * Math.PI * t) * check,
+              14.4 - 0.65 * check - 0.4 * grip,
+              -6.1 + 1.65 * check - 2.0 * grip - 17 * draw,
+              -35.6 - 8.5 * check - 5.4 * grip + 3.5 * draw,
+              0.012 + 0.18 * check + 0.14 * grip + 0.34 * draw,
+              -0.025 + 0.13 * Math.sin(2 * Math.PI * t) * check + 0.08 * grip,
+              -0.048 + 0.07 * Math.sin(2 * Math.PI * t) * check + 0.07 * grip,
             ]
           : pose(w)
     const framing = fit?.framing ?? [0, 0, 0]
+    // Leave room for both hands and the displaced decorative magazine in a
+    // single-sidearm close-up. The entire visual rig stays together.
+    const sidearmCloseup = i === 1 && !carried && !dual ? grip : 0
+    // The longer imported M4A1 art needs room during the profile turn;
+    // keep the whole decorative silhouette and hands in the mobile image.
+    const longArtCloseup = id === 'm4a1' ? Math.max(check, grip * 0.55) : 0
     const frameBlend = 1 - 0.28 * Math.max(check, draw)
     const stride = Math.sin(p.phase)
     const pace = blade ? 1.26 : ak ? 0.62 : 0.87
     this.rig.position
       .set(
-        x + framing[0] * frameBlend + pace * stride * bob + this.lagX,
+        x + framing[0] * frameBlend + pace * stride * bob + this.lagX - 2.4 * sidearmCloseup - 3.8 * longArtCloseup,
         y +
           framing[1] * frameBlend +
+          3.8 * sidearmCloseup +
+          1.8 * longArtCloseup +
           breath -
           0.48 * bob * Math.cos(p.phase * 2) -
           run * (blade ? 2 : 1.6) +
@@ -685,7 +770,7 @@ export class View {
           p.duck * 0.76 +
           this.landingBlend * 17 -
           p.vy * 0.31,
-        z + framing[2] * frameBlend + k * (ak ? 4.1 : 2.9) + run * (ak ? 2 : 4),
+        z + framing[2] * frameBlend + k * (ak ? 4.1 : 2.9) + run * (ak ? 2 : 4) - 8.5 * sidearmCloseup - 8.8 * longArtCloseup,
       )
       .multiplyScalar(0.01)
     this.rig.rotation.set(
@@ -697,6 +782,10 @@ export class View {
       rz + pace * 0.046 * bob * stride + (ak ? -0.06 : 0.04) * k,
       'YXZ',
     )
+    if (settle < 1) {
+      this.rig.position.lerp(this.previousRigPosition, 1 - settle)
+      this.rig.quaternion.slerp(this.previousRigRotation, 1 - settle)
+    }
     if (sil) sil.visible = w.silencer
     if (trigger) trigger.rotation.x = -k * 0.28
     if (bolt)
@@ -709,7 +798,7 @@ export class View {
         part.visible = part === mag ? !load || t < 0.48 : load && t >= 0.48
         part.position
           .copy(home)
-          .add(new V(-pull * 6, -pull * 25, pull * (ak ? 6 : 5)))
+          .add(new V(-pull * (ak ? 6 : 3.8), -pull * (ak ? 25 : 17), pull * (ak ? 6 : 3)))
         part.rotation.x = pull * (ak ? 0.61 : 0)
       }
     }
@@ -750,8 +839,19 @@ export class View {
         -0.8 - lift * 1.35,
         1 + left * 1.8 + lift * 2,
       )
-      l.position.copy(r.position).add(variant!.twin!.position)
-      if (fit) l.rotation.set(r.rotation.x, -r.rotation.y, -r.rotation.z)
+      variant!.twin!.rotation.set(
+        0.06 * grip,
+        -0.2 * check * Math.sin(Math.PI * t) + 0.05 * grip,
+        -0.12 * check - 0.085 * grip,
+      )
+      // The mirrored palm uses exactly the animated twin's local transform.
+      // Independent decorative movement never separates palm and prop.
+      l.position
+        .copy(r.position)
+        .applyQuaternion(variant!.twin!.quaternion)
+        .add(variant!.twin!.position)
+      l.rotation.set(r.rotation.x, -r.rotation.y, -r.rotation.z)
+      l.quaternion.premultiply(variant!.twin!.quaternion)
     }
     const inverse = this.rig.quaternion.clone().invert()
     const toRig = (point: T.Vector3) =>
@@ -836,11 +936,26 @@ export class View {
       l.position.z += (fit ? 1.8 : 4.5) * Math.sin(2 * Math.PI * t)
     } else if (!ak) {
       const loose = Math.max(check, draw)
-      l.position.addScaledVector(
-        new V(...(fit ? [-10, -18, 8] : [-13, -23, 10])),
-        loose,
-      )
-      l.rotation.z = loose * 0.64
+      // Retreat the off hand fully at the inspection peak instead of leaving
+      // detached-looking fingertips along the viewport edge. Draw uses a
+      // shorter travel and settles the wrist before the prop comes to rest.
+      // Inspect from one hand: release the support glove toward the edge in
+      // camera space, rather than the rotating prop space (which used to
+      // sweep a stray thumb across the bottom of the display).
+      const retraction = Math.max(wave(loose, 0.10, 0.55), draw)
+      l.position.lerp(toRig(new V(-13.5, -42, -24)), retraction)
+      l.rotation.z += retraction * 0.38
+      l.rotation.x += retraction * 0.15
+    } else if (draw > 0) {
+      // When a new art prop enters screen, its off palm settles a fraction
+      // later. Keep the primary palm glued to its authored fit.
+      const arriving = draw * draw
+      l.position.addScaledVector(new V(-2.8, -5.2, 2.1), arriving)
+      l.rotation.z += arriving * 0.17
+    }
+    if (settle < 1 && !mirrored) {
+      l.position.lerp(this.previousLeftPosition, 1 - settle)
+      l.quaternion.slerp(this.previousLeftRotation, 1 - settle)
     }
     for (const [j, h] of [l, r].entries()) {
       const handAnchor =
@@ -856,7 +971,7 @@ export class View {
       const dir = elbow.sub(wrist)
       arm.scale.x = clamp(Math.abs(h.scale.x), 0.87, 1.07)
       arm.scale.z = clamp(Math.abs(h.scale.z), 0.9, 1.08)
-      arm.scale.y = clamp(dir.length() / 32, 0.82, 1.65)
+      arm.scale.y = clamp(dir.length() / 32, 0.67, 1.65)
       // A stable camera-relative lateral axis avoids a sudden roll of the
       // cuff near vertical poses. Both forearms still start exactly at wrist.
       this.up.copy(dir).normalize()
@@ -867,6 +982,16 @@ export class View {
         this.right.addScaledVector(this.up, -this.right.dot(this.up))
       }
       this.right.normalize()
+      // Follow part of the rendered palm roll when its lateral axis is
+      // stable. The camera axis remains the fallback near singular poses.
+      this.handRight.set(1, 0, 0).applyQuaternion(h.quaternion)
+      this.handRight.addScaledVector(this.up, -this.handRight.dot(this.up))
+      if (this.handRight.lengthSq() > 0.06) {
+        this.handRight.normalize()
+        const alignment = this.handRight.dot(this.right)
+        if (alignment < 0) this.handRight.negate()
+        this.right.lerp(this.handRight, 0.38 * Math.abs(alignment)).normalize()
+      }
       this.forward.crossVectors(this.right, this.up).normalize()
       arm.quaternion.setFromRotationMatrix(
         this.armMatrix.makeBasis(this.right, this.up, this.forward),

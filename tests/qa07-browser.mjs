@@ -497,7 +497,7 @@ async function mapRuns() {
     )
     await shot('spawn-' + entry.team)
     if (index === 0) await npcMotion()
-    await tap('#weapons button:nth-child(3)')
+    await selectWeaponSlot(2)
     await tick(5)
     for (const visit of entry.visits) {
       const target = mapNodes.get(visit.id)
@@ -511,7 +511,7 @@ async function mapRuns() {
               : visit.look
           if (toward) await lookAt(toward)
         }
-        await tap('#weapons button:nth-child(1)')
+        await selectWeaponSlot(0)
         await tick(5)
         await shot('district-' + visit.id)
         const p = (await radar()).me
@@ -520,7 +520,7 @@ async function mapRuns() {
           'actual player reached district ' + visit.id,
         )
         console.log('PASS district', visit.id, p.x.toFixed(2), p.z.toFixed(2))
-        await tap('#weapons button:nth-child(3)')
+        await selectWeaponSlot(2)
         await tick(5)
       } catch (e) {
         findings.push('District ' + visit.id + ': ' + e.message)
@@ -555,7 +555,7 @@ async function modelRuns() {
       await launch('training', team, false)
     }
     if (item.category === 'knives') {
-      await tap('#weapons button:nth-child(3)')
+      await selectWeaponSlot(2)
       await tick(8)
     } else {
       await tap('#free-armory')
@@ -669,4 +669,9 @@ try {
     ),
   )
   await browser.close()
+}
+
+async function selectWeaponSlot(slot) {
+  await tap('#weapon-select')
+  await tap('#weapon-wheel [data-slot="' + slot + '"]')
 }

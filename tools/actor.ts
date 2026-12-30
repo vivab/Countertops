@@ -1,8 +1,9 @@
+import * as T from 'three'
 import {
   box,
   line,
   steel,
-  loft,
+  loft as baseLoft,
   rod,
   group,
   mat,
@@ -22,11 +23,55 @@ const lens = mat('glass', 0x162732, 0.8, 0.24),
   umber = mat('umber', 0x452817),
   orange = mat('stripe', 0xb97439),
   ice = mat('patch', 0x879a9a),
-  ivory = mat('ivory', 0xe3dbc6)
+  ivory = mat('ivory', 0xe3dbc6),
+  ctTrousers = mat('npc-trousers-ct', 0x343b3c),
+  tTrousers = mat('npc-trousers-t', 0x69634f),
+  ctJacket = mat('npc-jacket-ct', 0x39464a),
+  tJacket = mat('npc-jacket-t', 0x948875),
+  ctCarrier = mat('npc-carrier-ct', 0x3e4543),
+  tCarrier = mat('npc-carrier-t', 0x786952),
+  trimCloth = mat('npc-seam',0x53514b)
+
+// The articulated rig retains its original pivots. These custom, asymmetrical
+// ring surfaces describe cloth volume and folds instead of separate stacked
+// cylinders. Keep the seam normals continuous and outward-facing.
+const clothMats = new Set([ctTrousers,tTrousers,ctJacket,tJacket,ctCarrier,tCarrier])
+function loft(p: Obj, m: typeof cloth, rows: number[][], n = 20, power = 1) {
+  const sorted = rows[0][0] > rows.at(-1)![0] ? [...rows].reverse() : rows
+  if (!clothMats.has(m)) return baseLoft(p,m,sorted,n,power)
+  const section = Math.max(20,n), positions:number[] = [], uv:number[]=[], indices:number[]=[]
+  const height = sorted.at(-1)![0]-sorted[0][0]
+  const y0=sorted[0][0], y1=sorted.at(-1)![0]
+  const rings:number[][]=[]
+  for(let j=0;j<sorted.length-1;j++){
+    const a=sorted[j],b=sorted[j+1]; const subdivisions=Math.max(2,Math.ceil((b[0]-a[0])/2.3))
+    for(let k=0;k<subdivisions;k++){const t=k/subdivisions; rings.push(Array.from({length:5},(_,i)=>(a[i]||0)*(1-t)+(b[i]||0)*t))}
+  }
+  rings.push(sorted.at(-1)!)
+  rings.unshift([y0,0.001,0.001,...sorted[0].slice(3)])
+  rings.push([y1,0.001,0.001,...sorted.at(-1)!.slice(3)])
+  for(let j=0;j<rings.length;j++){
+    const [y,w,d,x=0,z=0]=rings[j],f=(y-y0)/height
+    const envelope=(Math.sin(Math.PI*f)**0.4)
+    for(let i=0;i<=section;i++){
+      const a=i/section*Math.PI*2, cs=Math.cos(a),sn=Math.sin(a)
+      const wrinkle=(0.026*Math.sin(5*a+11*f)+0.029*Math.sin(2*a-27*f)+0.018*Math.cos(8*a+19*f))*envelope
+      const s=(a:number)=>Math.sign(a)*Math.abs(a)**power
+      positions.push(x+w*s(cs)*(1+wrinkle),y,z+d*s(sn)*(1+wrinkle))
+      uv.push(i/section,f)
+      if(j&&i<section){const v=j*(section+1)+i;indices.push(v-section-1,v,v+1,v+1,v-section,v-section-1)}
+    }
+  }
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(indices);g.computeVertexNormals()
+  // Average paired seam normals so there is no visible artificial longitudinal stripe.
+  const normal=g.getAttribute('normal');for(let j=0;j<rings.length;j++){const a=j*(section+1),b=a+section;const v=new T.Vector3().fromBufferAttribute(normal,a).add(new T.Vector3().fromBufferAttribute(normal,b)).normalize();normal.setXYZ(a,v.x,v.y,v.z);normal.setXYZ(b,v.x,v.y,v.z)}
+  const obj=new T.Mesh(g,m);p.add(obj);return obj
+}
+
 export function actor(p: Obj, ct: boolean) {
-  const suit = ct ? blue : sand
+  const suit = ct ? ctJacket : tJacket, trousers=ct ? ctTrousers : tTrousers, carrier=ct ? ctCarrier : tCarrier
   const hips = group(p, 'hips', 0, 92)
-  loft(hips, blue, [
+  loft(hips, trousers, [
     [-9, 15, 10],
     [-3, 18, 12],
     [9, 16, 11],
@@ -46,7 +91,7 @@ export function actor(p: Obj, ct: boolean) {
   ])
   loft(
     spine,
-    cloth,
+    carrier,
     [
       [6, 18, 14],
       [10, 19, 15],
@@ -58,9 +103,9 @@ export function actor(p: Obj, ct: boolean) {
     0.58,
   )
   for (let i = 0; i < 5; i++) {
-    box(spine, leather, 0, 14 + i * 4, 15, 33, 2, 1.3)
-    box(spine, cloth, (i - 2) * 6.86, 16, 18, 6.6, 17, 5, 1.55)
-    box(spine, leather, (i - 2) * 6.86, 21, 21, 6.6, 5, 1.48)
+    box(spine, leather, 0, 14 + i * 4, 15, 33, 1.3, 0.9)
+    box(spine, carrier, (i - 2) * 6.86, 16, 18, 6.45, 16, 3.8, 1.8)
+    box(spine, leather, (i - 2) * 6.86, 21, 21, 6.45, 4.5, 1.1)
   }
   if (ct) {
     box(spine, black, 13, 33, 14, 7, 13, 5, 1)
@@ -120,6 +165,21 @@ export function actor(p: Obj, ct: boolean) {
       scarf.position.z = 2
     }
   }
+  // The player often follows teammates: their rear silhouette needs a
+  // fitted carrier, not a featureless rounded vest. Details are deliberately
+  // flat and stitched to the fabric rather than a giant separate backpack.
+  box(spine, carrier, 0, 24, -14.6, 28.5, 28, 2.5, 2.4)
+  for(const height of [13,19,25,31,37]){
+    box(spine, web, 0, height, -16.12, 24.7, 1.7, 0.6, 0.26)
+    for(const side of [-1,1]) for(const x of [3.8,8.1,11.3])
+      box(spine,trimCloth,side*x,height,-16.55,0.22,1.65,0.22,0.06)
+  }
+  for(const side of [-1,1]){
+    line(spine,web,1.0,[side*13.8,10,-10.8],[side*14.1,26,-13],[side*12.7,39,-13.1],[side*10.4,45,-8])
+    box(spine,carrier,side*10.2,12,-16.3,6.1,8.9,2.4,1.1)
+  }
+  box(spine,trimCloth,0,38,-16.3,10.2,3.8,0.9,0.42)
+  for(const x of [-3.1,-1.05,1.05,3.1])box(spine,mark,x,38,-16.82,0.55,2.4,0.2,0.07)
   const head = group(spine, 'head', 0, 50, 1)
   loft(
     head,
@@ -293,7 +353,7 @@ export function actor(p: Obj, ct: boolean) {
     box(hips, cloth, s * 17, 4, 4, 7, 12, 10, 1.5)
     box(spine, cloth, s * 12, 43, 7, 7, 11, 11, 2.2)
     const thigh = group(hips, side + 'Thigh', 9 * s)
-    loft(thigh, blue, [
+    loft(thigh, trousers, [
       [-44, 5.8, 6],
       [-39, 6.52, 7],
       [-34, 7.36, 8],
@@ -303,9 +363,9 @@ export function actor(p: Obj, ct: boolean) {
       [-3, 8.81, 10.42],
       [3, 8, 9],
     ])
-    box(thigh, blue, s * 7, -22, 0, 5, 17, 13, 1.9)
+    box(thigh, trousers, s * 7, -22, 0, 5, 17, 13, 1.9)
     const shin = group(thigh, side + 'Shin', 0, -43)
-    loft(shin, blue, [
+    loft(shin, trousers, [
       [-35, 5, 5],
       [-29, 6, 6],
       [-24, 6.86, 6.81],
@@ -321,9 +381,9 @@ export function actor(p: Obj, ct: boolean) {
           [h - 2, 7.01, 7.39],
           [h + 1, 7.06, 7.45],
         ])
-      box(shin, rubber, 0, -2, 6, 12, 15, 6, 2.8)
-      box(shin, slate, 0, -2, 8.25, 10, 11, 4, 1.98)
-      for (const h of [-5, -2, 1]) box(shin, black, 0, h, 10.18, 6, 0.86, 0.54)
+      box(shin, rubber, 0, -2, 5.2, 11, 12.5, 4.3, 2.5)
+      box(shin, slate, 0, -2, 7.25, 9.2, 9.8, 2.1, 1.7)
+      for (const h of [-5, -2, 1]) box(shin, black, 0, h, 8.29, 6, 0.86, 0.54)
     }
     box(thigh, web, s * 9, -17, 0, 2.98, 5.5, 13.52, 1.12)
     loft(thigh, leather, [
@@ -331,14 +391,17 @@ export function actor(p: Obj, ct: boolean) {
       [-10, 9.14, 10.51],
     ])
 
+    // Cargo seam and cuff follow the contour rather than floating off the shin.
+    line(thigh,trimCloth,0.16,[s*8.6,-4,0],[s*8.25,-14,0.2],[s*7.7,-29,0.1],[s*6.2,-40,0]);
+    line(shin,trimCloth,0.12,[s*6,-4,-1],[s*6.2,-12,-1],[s*6.4,-23,-0.5],[s*5.2,-34,-0.2]);
     const foot = group(shin, side + 'Boot', 0, -39)
     loft(
       foot,
       leather,
       [
-        [-10, 6, 13, 0, 5],
-        [-7, 6, 14, 0, 5],
-        [-3, 6, 13, 0, 5],
+        [-10, 5.55, 12.2, 0, 4.3],
+        [-7, 5.6, 12.8, 0, 4.5],
+        [-3, 5.55, 12.4, 0, 4.4],
         [0, 6, 8, 0, 1],
         [9, 6, 7],
         [12, 6, 6],
@@ -346,6 +409,7 @@ export function actor(p: Obj, ct: boolean) {
       12,
       0.65,
     )
+    for(let h of [-8.8,-7.7]) loft(foot, rubber,[[h-0.65,5.75,12.95,0,4.5],[h,5.76,13,0,4.5]],20,0.64);
     for (let i = 0; i < 4; i++)
       box(foot, black, 0, i * 2, 8 - i * 0.44, 9, 0.83, 2)
     const arm = group(spine, side + 'Arm', s * 21, 39)
@@ -403,5 +467,11 @@ export function actor(p: Obj, ct: boolean) {
       [-22, 4.48, 4.71],
       [-21, 4.18, 4.3],
     ])
+  }
+  // Adult head/helmet outline: smaller than the bulky prototype, with
+  // narrower helmet shell and mask. Preserve the named head joint/collider.
+  for(const detail of head.children){
+    detail.position.x*=0.89; detail.position.y=detail.position.y*0.92+1.1; detail.position.z*=0.9;
+    detail.scale.multiply(new T.Vector3(0.89,0.92,0.90))
   }
 }

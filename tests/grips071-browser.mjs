@@ -31,6 +31,9 @@ const failures = [],
   loaded = new Map(),
   captures = []
 page.on('pageerror', (e) => errors.push(String(e)))
+page.on('console', (m) => {
+  if (m.type() === 'error') errors.push(m.text())
+})
 page.on('crash', () => errors.push('Chromium crash'))
 page.on('request', (r) => {
   const u = new URL(r.url())
@@ -55,6 +58,7 @@ await page.addInitScript(() => {
   }
   window.cancelAnimationFrame = (id) => canceled.add(id)
   window.qaDraws = 0
+  window.qaGL = new Set()
   for (const name of [
     'drawElements',
     'drawArrays',
@@ -64,6 +68,7 @@ await page.addInitScript(() => {
     const native = WebGL2RenderingContext.prototype[name]
     WebGL2RenderingContext.prototype[name] = function (...args) {
       if (!window.qaSkip) {
+        window.qaGL.add(this)
         window.qaDraws++
         return native.apply(this, args)
       }
@@ -104,12 +109,25 @@ const shot = async (n) => {
   // Advance exactly one fixed step for the visual capture, so the tested
   // animation phase stays nearly identical to the one selected by the test.
   const draws = await tick(1, false, 17)
-  const path = output + '/' + n + '.png'
-  await page.screenshot({ path })
+  const capture =
+    !process.env.QA_GRIP_CAPTURE ||
+    n.endsWith('-idle') ||
+    process.env.QA_GRIP_CAPTURE.split(',').some((id) => n.startsWith(id + '-'))
+  const path = capture ? output + '/' + n + '.png' : null
+  if (path) await page.screenshot({ path })
+  const glErrors = await page.evaluate(() =>
+    [...window.qaGL].map((gl) => gl.getError()),
+  )
+  assert.ok(draws > 0, 'real draw calls for ' + n)
+  assert.ok(
+    glErrors.every((x) => x === 0),
+    'GL errors ' + n + ': ' + glErrors.join(','),
+  )
   const data = {
     name: n,
     path,
     draws,
+    glErrors,
     selected: await selected(),
     ammo: await read('#rounds'),
     reloadBar: await $('#bar').evaluate((el) => el.style.width),
@@ -208,7 +226,7 @@ async function waitAsset(id) {
   )
 }
 async function equip(def) {
-  if (def.category === 'knives') await tap('#weapons button:nth-child(3)')
+  if (def.category === 'knives') await selectWeaponSlot(2)
   else {
     await tap('#free-armory')
     await tap('#shop-cat-' + def.category)
@@ -334,4 +352,9 @@ try {
     ),
   )
   await browser.close()
+}
+
+async function selectWeaponSlot(slot) {
+  await tap('#weapon-select')
+  await tap('#weapon-wheel [data-slot="' + slot + '"]')
 }

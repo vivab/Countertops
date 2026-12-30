@@ -34,7 +34,8 @@
       "bytes": 304884,
       "sha256": "958f48649357392e0e838e23e6849792ad16e82ca47ab7b1f357cc09b1bf07c2",
       "triangles": 16444,
-      "changes": "Model art only retained; pose normalized to Countertops hand rig; unrelated rig and animations removed; geometry simplified, vertex/material batching where applicable, quantization/meshopt, image textures reduced to 512 px where applicable; generic untextured models receive shared cosmetic surface grain and muted bright accents in-game; decorative optics lens tint balanced for the game environment. Dualies scene duplicates one source model."
+      "changes": "Model art only retained; pose normalized to Countertops hand rig; unrelated rig and animations removed; geometry simplified, vertex/material batching where applicable, quantization/meshopt, image textures reduced to 512 px where applicable; generic untextured models receive shared cosmetic surface grain and muted bright accents in-game; decorative optics lens tint balanced for the game environment. Dualies scene duplicates one source model.",
+      "runtimeCosmeticChanges": "First-person exterior art only: redundant decorative visual ornaments hidden and excessive highlights toned down. The local binary and game mechanics remain unchanged."
     },
     {
       "title": "Combat Knife (Mega Weapon Pack)",
@@ -85,7 +86,8 @@
       "bytes": 177992,
       "sha256": "7d9d2aaf7346d9546be9ca9c6249b59074032d0d4d27960ef01e8a3b6cd478bc",
       "triangles": 10650,
-      "changes": "Model art only retained; pose normalized to Countertops hand rig; unrelated rig and animations removed; geometry simplified, vertex/material batching where applicable, quantization/meshopt, image textures reduced to 512 px where applicable; generic untextured models receive shared cosmetic surface grain and muted bright accents in-game; decorative optics lens tint balanced for the game environment. Dualies scene duplicates one source model."
+      "changes": "Model art only retained; pose normalized to Countertops hand rig; unrelated rig and animations removed; geometry simplified, vertex/material batching where applicable, quantization/meshopt, image textures reduced to 512 px where applicable; generic untextured models receive shared cosmetic surface grain and muted bright accents in-game; decorative optics lens tint balanced for the game environment. Dualies scene duplicates one source model.",
+      "runtimeCosmeticChanges": "The first-person render uses a calmer matte finish; binary and mechanics unchanged."
     },
     {
       "title": "Sig Sauer P226",
@@ -101,10 +103,10 @@
       "exactLabel": false,
       "id": "p250",
       "file": "p250.glb",
-      "bytes": 220024,
-      "sha256": "b5da1408d872a5585cf39d29d7f28825cbac816ec07da92b9f29f1260c332f36",
+      "bytes": 222252,
+      "sha256": "af563c56c6f9b11f6bb6c42c5634ab2ed542182b19c24f10abec2ec118bfdb8a",
       "triangles": 3175,
-      "changes": "Model art only retained; pose normalized to Countertops hand rig; unrelated rig and animations removed; geometry simplified, vertex/material batching where applicable, quantization/meshopt, image textures reduced to 512 px where applicable; generic untextured models receive shared cosmetic surface grain and muted bright accents in-game; decorative optics lens tint balanced for the game environment. Dualies scene duplicates one source model."
+      "changes": "Model art only retained; pose normalized to Countertops hand rig; unrelated rig and animations removed; geometry simplified, vertex/material batching where applicable, quantization/meshopt, image textures reduced to 512 px where applicable; generic untextured models receive shared cosmetic surface grain and muted bright accents in-game; decorative optics lens tint balanced for the game environment. Dualies scene duplicates one source model. 0.8.2 base atlas tone lifted from near-black to deep slate for readable artist detail; mesh and detail maps unchanged."
     },
     {
       "title": "M1911 pistol",
@@ -160,21 +162,21 @@
       "changes": "Model art only retained; pose normalized to Countertops hand rig; unrelated rig and animations removed; geometry simplified, vertex/material batching where applicable, quantization/meshopt, image textures reduced to 512 px where applicable; generic untextured models receive shared cosmetic surface grain and muted bright accents in-game; decorative optics lens tint balanced for the game environment. Dualies scene duplicates one source model."
     },
     {
-      "title": "Carry Handle Rifle (Mega Weapon Pack)",
-      "author": "3D Assets / 3DAssets.dev (AI-assisted published model)",
-      "source": "https://3dassets.dev/assets/mega-weapon-pack-carry-handle-rifle-29c0cf14",
-      "download": "https://cdn.3dassets.dev/assets/33329/v1/model.glb",
+      "title": "M4A1 Assault Rifle (OpenGameArt / 3DModelsCC0)",
+      "author": "3DModelsCC0, listed by nisu on OpenGameArt",
+      "source": "https://opengameart.org/content/m4a1-assault-rifle",
+      "download": "https://opengameart.org/sites/default/files/m4a1_0.zip",
       "license": "CC0 1.0 Universal",
       "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-      "sourceSha256": "7a8c4e025475e43d0e694576c79ec98f29cde7d854a00117ce61cfc87830ce59",
-      "style": "external generic arcade analogue",
+      "sourceSha256": "ed5779ec82718861964227e2aad2a900978ea087081154365d6d86246be62f0d",
+      "style": "textured artist model, independent visual alternative",
       "exactLabel": false,
       "id": "m4",
       "file": "m4.glb",
-      "bytes": 360388,
-      "sha256": "f5a82eb5deebf0c25b07c39fed81b9cda7ce06f0e92f0807d4ee641fd6391693",
-      "triangles": 16470,
-      "changes": "Model art only retained; pose normalized to Countertops hand rig; unrelated rig and animations removed; geometry simplified, vertex/material batching where applicable, quantization/meshopt, image textures reduced to 512 px where applicable; generic untextured models receive shared cosmetic surface grain and muted bright accents in-game; decorative optics lens tint balanced for the game environment. Dualies scene duplicates one source model."
+      "bytes": 830776,
+      "sha256": "a112965f0a6d48f5f3ad9f912a6cf090ed569fd330e55b285cb8b66a0f98722a",
+      "triangles": 9236,
+      "changes": "Static licensed exterior render mesh, normalized to the Countertops hand rig. Cosmetic reload piece retained, source rigs/actions omitted; 512px artist PBR textures and muted warm graphite/olive game finish (v0.8.2 color grade). No real equipment model or gameplay values modified."
     },
     {
       "title": "M4A1",

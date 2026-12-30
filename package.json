@@ -1,6 +1,6 @@
 {
   "name": "countertops",
-  "version": "0.7.1",
+  "version": "0.8.2",
   "description": "",
   "scripts": {
     "test": "node --import tsx --test tests/*.test.ts",

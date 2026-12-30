@@ -67,10 +67,21 @@ test('each held item has one local, permission-cleared, static downloaded model 
       json.buffers.every((x: { uri?: string }) => !x.uri),
       entry.id,
     )
-    assert.ok(
-      json.extensionsRequired.includes('EXT_meshopt_compression'),
-      entry.id,
-    )
+    if (entry.id === 'm4') {
+      // The separate matte artist prop is a compact standard GLB (PNG PBR,
+      // no auxiliary decoder), reducing dependency on mobile WebKit decode.
+      assert.equal(entry.license, 'CC0 1.0 Universal')
+      assert.match(entry.source, /^https:\/\/opengameart\.org\//)
+      assert.ok(!json.extensionsRequired?.length)
+      assert.ok(entry.bytes < 1_000_000 && entry.triangles < 12_000)
+      assert.ok(json.images.every((x: { mimeType: string }) => x.mimeType === 'image/png'))
+      assert.ok(json.materials.some((x: { pbrMetallicRoughness?: { baseColorTexture?: unknown; metallicRoughnessTexture?: unknown }; normalTexture?: unknown }) =>
+        x.pbrMetallicRoughness?.baseColorTexture && x.pbrMetallicRoughness.metallicRoughnessTexture && x.normalTexture))
+      assert.ok(json.nodes.some((x: { name: string }) => x.name === 'mag'))
+      assert.ok(json.nodes.find((x: { name: string }) => x.name === 'm4')?.extras?.texturedExternal)
+    } else {
+      assert.ok(json.extensionsRequired.includes('EXT_meshopt_compression'), entry.id)
+    }
     const marker = json.nodes.find((x: { name: string }) => x.name === entry.id)
       ?.extras?.visualTip
     assert.ok(

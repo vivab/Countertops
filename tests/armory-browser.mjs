@@ -154,7 +154,7 @@ try {
   await cap('ct-famas')
   assert.match(await read('#name'), /FAMAS/)
   assert.match(await read('#match-money'), /200/)
-  await tap('#weapons button:nth-child(3)')
+  await selectWeaponSlot(2)
   await tick(5)
   assert.match(await read('#name'), /спецназа/i)
   await cap('ct-knife')
@@ -170,10 +170,10 @@ try {
   await choose('p250')
   assert.equal(await read('#match-money'), '$0')
   assert.match(await read('#name'), /P250/)
-  await tap('#weapons button:nth-child(3)')
+  await selectWeaponSlot(2)
   await tick(5)
   assert.match(await read('#name'), /террористов/i)
-  await tap('#weapons button:nth-child(2)')
+  await selectWeaponSlot(1)
   await tick(5)
   for (let i = 0; i < 30 && !/^РАУНД$/.test(await read('#match-phase')); i++)
     await tick(6)
@@ -275,4 +275,9 @@ try {
   throw e
 } finally {
   await browser.close()
+}
+
+async function selectWeaponSlot(slot) {
+  await tap('#weapon-select')
+  await tap('#weapon-wheel [data-slot="' + slot + '"]')
 }

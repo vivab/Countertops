@@ -1,0 +1,41 @@
+/* Baked prop renders: a compact, responsive catalogue without runtime 3D. */
+#qasr-buy #armory-grid .armory-card {
+  min-width: 0;
+  justify-content: flex-start;
+  overflow: hidden;
+}
+#armory-grid .armory-card-top,
+#armory-grid .armory-item-name,
+#armory-grid .armory-detail,
+#armory-grid .armory-card-foot {
+  min-width: 0;
+  max-width: 100%;
+}
+#armory-grid .armory-price { flex-shrink: 0; white-space: nowrap; }
+#armory-grid .armory-item-name,
+#armory-grid .armory-detail,
+#armory-grid .armory-card-foot { overflow-wrap: anywhere; }
+#armory-grid .armory-card-art {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  height: clamp(44px, 13vh, 78px);
+  place-items: center;
+  background: radial-gradient(ellipse at center,#8da2a54d,#5c75733a 40%,#17252b00 76%);
+  pointer-events: none;
+}
+#armory-grid .armory-card-art img {
+  max-width: 100%;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 4px #08121885);
+}
+#armory-grid .armory-card-art[hidden] { display: none; }
+#armory-grid .armory-card:disabled .armory-card-art img { opacity: .8; }
+@media (max-height: 360px) {
+  #armory-grid .armory-card-art { height: 42px; }
+}
+@media (max-width: 450px) and (min-height: 500px) {
+  #armory-grid .armory-card-art { height: clamp(48px, 8vh, 68px); }
+}

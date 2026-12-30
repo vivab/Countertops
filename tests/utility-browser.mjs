@@ -99,13 +99,13 @@ const buy = async (free, id) => {
   assert.ok(!(await $('#qasr-buy').isVisible()), id + ' closes shop')
 }
 const heldIds = () =>
-  $('#utility-list button').evaluateAll((bs) =>
+  $('#utility-list button[data-utility]').evaluateAll((bs) =>
     bs.map((b) => b.dataset.utility),
   )
 const belt = async () => {
   if (!(await $('#utility-belt').isVisible())) return []
   if (!(await $('#utility-list').isVisible())) await tap('#utility-select')
-  const ids = await $('#utility-list button').evaluateAll((bs) =>
+  const ids = await $('#utility-list button[data-utility]').evaluateAll((bs) =>
     bs.map((b) => b.dataset.utility),
   )
   if (await $('#utility-list').isVisible()) await tap('#utility-select')

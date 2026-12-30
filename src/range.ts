@@ -2,13 +2,14 @@ import * as T from 'three'
 import R from '@dimforge/rapier3d-compat'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { texture, grain, weather, V } from './models'
+import { environmentMaps } from './environment-materials'
 export type Surface = 'wood' | 'steel' | 'stone' | 'target'
 export class Range {
   surfaces = new Map<number, Surface>()
   targets: { mesh: T.Mesh; collider: R.Collider }[] = []
-  sun = new T.DirectionalLight(0xffe6c6, 3.26)
+  sun = new T.DirectionalLight(0xffedda, 2.75)
   constructor(scene: T.Scene, world: R.World) {
-    scene.fog = new T.FogExp2(0xadbabe, 0.023)
+    scene.fog = new T.FogExp2(0xaeb8be, 0.019)
     const clouds = texture((c) => {
       c.fillStyle = '#808080'
       c.fillRect(0, 0, 512, 512)
@@ -37,8 +38,8 @@ export class Range {
           }`,
       }),
     )
-    scene.add(sky, new T.HemisphereLight(0xcaddf7, 0xaa9277, 1.04), this.sun)
-    scene.environmentIntensity = 0.33
+    scene.add(sky, new T.HemisphereLight(0xc9d9e8, 0xa39c89, 0.84), this.sun)
+    scene.environmentIntensity = 0.27
     this.sun.position.set(-15, 16, -10)
     this.sun.castShadow = true
     Object.assign(this.sun.shadow.camera, {
@@ -52,30 +53,14 @@ export class Range {
     this.sun.shadow.normalBias = 0.021
     this.sun.shadow.bias = -0.00015
     const rough = grain('metal')
-    const concrete = texture((c) => {
-      c.fillStyle = '#ccc9bf'
-      c.fillRect(0, 0, 512, 512)
-      for (let i = 0; i < 80000; i++) {
-        c.fillStyle = Math.random() < 0.54 ? '#24180915' : '#ffffff21'
-        c.fillRect(
-          Math.random() * 512,
-          Math.random() * 512,
-          Math.random() * 4,
-          Math.random() * 4,
-        )
-      }
-      weather(c, 0.285)
-      c.strokeStyle = '#68625b'
-      c.strokeRect(0, 0, 512, 512)
-      for (const x of [25, 487])
-        for (const y of [25, 487]) {
-          c.fillStyle = '#76726a'
-          c.beginPath()
-          c.arc(x, y, 2, 0, 7)
-          c.fill()
-        }
-    })
-    const timber = grain('wood')
+    const plaster = environmentMaps('plaster'),
+      wood = environmentMaps('wood')
+    const concrete = plaster.map,
+      timber = wood.map
+    const surfaceMaps = new Map<T.Texture, ReturnType<typeof environmentMaps>>([
+      [concrete, plaster],
+      [timber, wood],
+    ])
     const batches = new Map<T.Texture, T.BufferGeometry[]>()
     function block(
       x: number,
@@ -90,16 +75,26 @@ export class Range {
     ) {
       const g = new T.BoxGeometry(w, h, l)
       const uv = g.attributes.uv
-      if (map === concrete)
-        for (let i = 0; i < uv.count; i++) {
-          uv.setXY(
-            i,
-            (uv.getX(i) * (i < 8 ? l : w)) / 2.5,
-            (uv.getY(i) * (i >= 8 && i < 16 ? l : h)) / 2.5,
-          )
-        }
       g.rotateZ(angle)
       g.translate(x, y, z)
+      // World-scale UVs keep surface grain on neighbouring geometry continuous,
+      // even across stacked barriers. Major surfaces retain real-world scale.
+      if (map === concrete || map === timber) {
+        const pp = g.attributes.position,
+          nn = g.attributes.normal
+        const repeat = map === concrete ? 2.1 : 1.55
+        for (let i = 0; i < uv.count; i++) {
+          const px = pp.getX(i),
+            py = pp.getY(i),
+            pz = pp.getZ(i)
+          const nx = Math.abs(nn.getX(i)),
+            ny = Math.abs(nn.getY(i)),
+            nz = Math.abs(nn.getZ(i))
+          if (ny > Math.max(nx, nz)) uv.setXY(i, px / repeat, pz / repeat)
+          else if (nx > nz) uv.setXY(i, pz / repeat, py / repeat)
+          else uv.setXY(i, px / repeat, py / repeat)
+        }
+      }
       const rgb = new T.Color(color)
       g.setAttribute(
         'color',
@@ -144,11 +139,16 @@ export class Range {
       l: number,
     ) => {
       solid('stone', x, y, z, w, h, l)
-      block(x, y, z, w, h, l, h < 1 ? 0x908f8a : 0xb4b3ad, concrete)
+      block(x, y, z, w, h, l, h < 1 ? 0xaaa8a1 : 0xc3c2b9, concrete)
     }
     stone(0, -0.25, 0, 28, 0.5, 34)
+    // Slightly dark slab joints; batched geometry with no additional physics.
+    for (let x = -12; x <= 12; x += 3)
+      block(x, 0.0014, 0, 0.016, 0.002, 33, 0x777670)
+    for (let z = -15; z <= 15; z += 3)
+      block(0, 0.0015, z, 27.5, 0.002, 0.016, 0x777670)
     const iron = 0x304355,
-      yellow = 0xd39125
+      yellow = 0xb49b58
     for (let s of [-1, 1]) {
       stone(0, 2, s * 16, 28, 4, 0.6)
       stone(s * 13.4, 2, 0, 0.7, 4, 32)
@@ -275,9 +275,9 @@ export class Range {
           block(x + s * 3, 1.35, z + j * 0.68, 0.09, 2.7, 0.06, 0x899190)
       }
     }
-    container(-7, -8, 0x34565d)
-    container(7.5, -4, 0x873f2a)
-    container(6, 10, 0x246676)
+    container(-7, -8, 0x3e5557)
+    container(7.5, -4, 0x75483a)
+    container(6, 10, 0x3b5961)
     stone(-10.6, 1.35, -8, 3, 2.7, 6)
     for (let i = 0; i < 14; i++) {
       const h = (2.7 * (i + 1)) / 14
@@ -367,10 +367,13 @@ export class Range {
       this.targets.push({ mesh, collider })
     }
     for (const [map, gs] of batches) {
+      const detail = surfaceMaps.get(map)
       const m = new T.MeshStandardMaterial({
         map,
+        ...detail,
         vertexColors: true,
-        roughness: 0.81,
+        roughness: map === rough ? 0.78 : 0.93,
+        metalness: map === rough ? 0.14 : 0,
       })
       const o = new T.Mesh(mergeGeometries(gs), m)
       o.castShadow = o.receiveShadow = true

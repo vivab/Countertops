@@ -1,6 +1,9 @@
+import { armoryIconUrl } from './armory-icons'
 import { el, menu, type Controls } from './input'
 import { RadarMemory } from './radar'
 import { ArmoryPanel } from './armory-ui'
+import { RadialWheel } from './radial-wheel'
+import { utilityWheelIcon } from './wheel-icons'
 import { UTILITY_DEFS, utilityById, type UtilityId } from './utility-catalog'
 import { QASR_OUTLINE } from './qasr-layout'
 
@@ -294,6 +297,7 @@ export class QasrUI {
   private map: MiniMap
   private panel: ArmoryPanel
   private freeBuy = el('free-armory') as HTMLButtonElement
+  private utilityWheel!: RadialWheel
   private utilitySelected: UtilityId | null = null
   private utilityRequested: UtilityId | null = null
   private utilityOptions: UtilityId[] = []
@@ -409,12 +413,17 @@ export class QasrUI {
     })
     this.buyButton.onclick = this.freeBuy.onclick = () => this.openBuy()
     el('buy-close').onclick = () => this.shop.close()
-    el('utility-select').onclick = () => {
-      if (this.paused || this.utilityBelt.hidden) return
-      const list = el('utility-list')
-      hide(list, !list.hidden)
-      el('utility-select').setAttribute('aria-expanded', String(!list.hidden))
-    }
+    this.utilityWheel = new RadialWheel(
+      el('utility-select') as HTMLButtonElement,
+      el('utility-list'),
+      'ГРАНАТЫ',
+      'utility',
+      (id) => {
+        if (this.utilityOptions.includes(id as UtilityId))
+          this.setUtility(id as UtilityId)
+      },
+      () => !this.paused && !this.utilityBelt.hidden,
+    )
     el('utility-throw').onclick = () => this.queueUtility()
     this.shop.addEventListener('close', () => this.syncPause())
     this.shop.addEventListener('cancel', () => this.clearAction())
@@ -541,17 +550,23 @@ export class QasrUI {
     this.closeUtilityList()
   }
   private closeUtilityList() {
-    if (!el('utility-list').hidden) {
-      hide(el('utility-list'), true)
-      el('utility-select').setAttribute('aria-expanded', 'false')
-    }
+    this.utilityWheel?.cancel()
   }
   private setUtility(id: UtilityId) {
     this.utilitySelected = id
     this.closeUtilityList()
-    text(el('utility-name'), (utilityById(id)?.name ?? id) + ' ▾')
-    for (const b of el('utility-list').querySelectorAll('button'))
-      b.setAttribute('aria-pressed', String(b.dataset.utility === id))
+    text(el('utility-name'), utilityById(id)?.name ?? id)
+    el('utility-select')
+      .querySelector('path')
+      ?.setAttribute('d', utilityWheelIcon[id])
+    el('utility-select').setAttribute(
+      'aria-label',
+      'Выбор гранат. Сейчас: ' +
+        (utilityById(id)?.name ?? id) +
+        '. Удерживайте и проведите',
+    )
+    const s = this.matchState
+    if (s) this.refreshBelt(s)
   }
   private refreshBelt(s: QasrHudState) {
     const ids = UTILITY_DEFS.filter(
@@ -562,7 +577,8 @@ export class QasrUI {
       s.player.alive &&
       !['round-end', 'match-end'].includes(s.phase)
     hide(this.utilityBelt, !active || !ids.length)
-    const enabled = active && (s.phase === 'live' || s.phase === 'planted')
+    const enabled =
+      active && !this.paused && (s.phase === 'live' || s.phase === 'planted')
     ;(el('utility-throw') as HTMLButtonElement).disabled = !enabled
     const key = ids
       .map((d) => d.id + ':' + s.utilityInventory?.[d.id])
@@ -570,26 +586,33 @@ export class QasrUI {
     if (key !== this.beltKey) {
       this.beltKey = key
       this.utilityOptions = ids.map((d) => d.id)
-      el('utility-list').replaceChildren(
-        ...ids.map((d) => {
-          const b = document.createElement('button')
-          b.type = 'button'
-          b.dataset.utility = d.id
-          b.textContent = d.name + ' ×' + s.utilityInventory![d.id]
-          b.onclick = () => this.setUtility(d.id)
-          return b
-        }),
+      if (
+        !this.utilitySelected ||
+        !this.utilityOptions.includes(this.utilitySelected)
       )
-      if (ids.length)
-        this.setUtility(
-          this.utilitySelected &&
-            this.utilityOptions.includes(this.utilitySelected)
-            ? this.utilitySelected
-            : ids[0].id,
+        this.utilitySelected = ids[0]?.id ?? null
+      if (this.utilitySelected) {
+        text(
+          el('utility-name'),
+          utilityById(this.utilitySelected)?.name ?? this.utilitySelected,
         )
-      else this.utilitySelected = null
+        el('utility-select')
+          .querySelector('path')
+          ?.setAttribute('d', utilityWheelIcon[this.utilitySelected])
+      }
     }
-    if (!active || !ids.length) this.closeUtilityList()
+    this.utilityWheel.setItems(
+      ids.map((d) => ({
+        id: d.id,
+        name: d.name,
+        detail: '×' + s.utilityInventory![d.id],
+        icon: utilityWheelIcon[d.id],
+        image: armoryIconUrl(d.id),
+        available: true,
+      })),
+      this.utilitySelected ?? '',
+      active && !this.paused,
+    )
   }
   private clearAction() {
     this.utilityRequested = null

@@ -67,9 +67,8 @@
       </div>
       <button id="free-armory" type="button" hidden aria-label="Открыть бесплатный арсенал (B)">Арсенал</button>
       <div id="utility-belt" hidden role="group" aria-label="Гранаты">
-        <button id="utility-select" type="button" aria-expanded="false" aria-controls="utility-list"><small>ГРАНАТА · 4</small><span id="utility-name"></span></button>
+        <button id="utility-select" type="button" aria-expanded="false" aria-controls="utility-list" aria-label="Выбрать гранату: удерживайте и проведите"><svg viewBox="0 0 40 28" aria-hidden="true"><path d="M16 3h8v4h3v17H13V7h3z"/></svg><span id="utility-name">Граната</span></button>
         <button id="utility-throw" type="button" aria-label="Бросить выбранную гранату (G)">Бросить</button>
-        <div id="utility-list" hidden aria-label="Выбрать гранату"></div>
       </div>
       <span id="boost-hint" hidden></span>
       <button
@@ -105,7 +104,9 @@
           <path d="M12 1L22 5v6q-1 8-10 12Q3 19 2 11V5z" /></svg
         ><b id="armor">100</b><span id="gear-status" hidden></span>
       </div>
-      <div id="weapons"></div>
+      <div id="weapons"><button id="weapon-select" type="button" aria-expanded="false" aria-controls="weapon-wheel" aria-label="Выбор оружия"><svg viewBox="0 0 40 28" aria-hidden="true"><path d="M2 12h10l4-3h14l2 2h7v3H25l-2 7h-5l1-7h-6l-3 5H6l1-5H2z"/></svg><small>ОРУЖИЕ</small></button></div>
+      <div id="weapon-wheel" hidden aria-label="Выбрать оружие"></div>
+      <div id="utility-list" hidden aria-label="Выбрать гранату"></div>
       <div id="ammo">
         <span id="name"></span><b id="rounds"></b><span id="reserve"></span>
         <div id="bar"></div>
@@ -117,7 +118,7 @@
     <dialog id="menu">
       <form method="dialog">
         <h1>
-          COUNTERTOPS <small>0.7.1</small><button aria-label="Закрыть">×</button>
+          COUNTERTOPS <small>0.8.2</small><button aria-label="Закрыть">×</button>
         </h1>
         <label
           >Команда<select id="team">
@@ -164,7 +165,7 @@
           действие. Радар: видимый противник — красная точка; потеря из виду — кольцо.
         </p>
         <p id="touch-guide">
-          Одна кнопка перезарядки и осмотра: стрелка — перезарядка, глаз —
+          Удерживай круглую кнопку оружия или гранат, проведи к нужному сектору и отпусти. Быстрый тап открывает круг. Гранату бросай отдельной кнопкой. Одна кнопка перезарядки и осмотра: стрелка — перезарядка, глаз —
           осмотр, если перезарядка недоступна. Левый джойстик — ходьба; свайп — обзор. Радар: красная точка — противник, кольцо — последняя видимая позиция.
         </p>
         <button id="home-return" type="button">Главное меню</button>
@@ -174,7 +175,7 @@
     </dialog>
     <main id="qasr-home" hidden aria-label="Главное меню Countertops" class="classic-lobby">
       <div class="classic-topbar">
-        <div class="classic-brand"><span class="classic-wordmark">COUNTERTOPS</span><small>0.7.1</small></div>
+        <div class="classic-brand"><span class="classic-wordmark">COUNTERTOPS</span><small>0.8.2</small></div>
         <span class="classic-online"><i></i>Локальная игра</span>
         <div id="home-wallet-anchor"></div>
       </div>
