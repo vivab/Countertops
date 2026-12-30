@@ -1,14 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { downloadedGripFits, grips } from '../src/grips'
+import { originalGripFits, grips } from '../src/grips'
 import { WEAPONS } from '../src/weapon-catalog'
-test('each imported art entry has an individually bounded first-person hand fit', () => {
+test('each original art entry has an individually bounded first-person hand fit', () => {
   assert.deepEqual(
-    Object.keys(downloadedGripFits).sort(),
+    Object.keys(originalGripFits).sort(),
     WEAPONS.map((x) => x.id).sort(),
   )
   for (const w of WEAPONS) {
-    const fit = downloadedGripFits[w.id]
+    const fit = originalGripFits[w.id]
     for (const delta of [
       fit.right,
       fit.left,
@@ -40,13 +40,11 @@ test('each imported art entry has an individually bounded first-person hand fit'
   assert.deepEqual(grips[1].right, [0, -7, 1])
   assert.deepEqual(grips[2].right, [0, 0, 0])
 })
-test('key handmade corrections target visually observed grip offset in imported artwork', () => {
-  assert.ok(downloadedGripFits.famas.right[2] > 5)
-  assert.ok(downloadedGripFits.p90.right[2] > 3)
-  assert.ok(downloadedGripFits.p250.right[1] < -2)
-  assert.ok(downloadedGripFits.dualies.right[1] < -2)
-  assert.ok(downloadedGripFits.m4a1.left[1] > 1.5)
-  assert.ok(downloadedGripFits.awp.left[1] > 1)
-  assert.ok(downloadedGripFits.scout.left[1] < -2)
-  assert.ok(downloadedGripFits.m249.left[2] > 8)
+test('all palm offsets are neutral; authored art anchors lead contact', () => {
+  for (const w of WEAPONS) {
+    const fit = originalGripFits[w.id]
+    assert.deepEqual(fit.right, [0, 0, 0], w.id)
+    assert.deepEqual(fit.left, [0, 0, 0], w.id)
+    assert.ok(fit.framing[2] <= 0, w.id)
+  }
 })

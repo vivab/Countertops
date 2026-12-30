@@ -102,7 +102,7 @@ try {
   await page.goto(url.href)
   await $('#loading').waitFor({ state: 'detached', timeout: 90000 })
   await tick(8, true)
-  // Verify we record the actually downloaded visual model, not its fallback.
+  // Verify we record the actual original visual model, not its fallback.
   const waitArt = async (id) => {
     for (let i = 0; i < 60; i++) {
       await tick(1, true)
@@ -110,7 +110,7 @@ try {
         e.dataset.weaponId,
         e.dataset.weaponArt,
       ])
-      if (art[0] === id && art[1] === 'downloaded') return
+      if (art[0] === id && art[1] === 'original') return
       await page.waitForTimeout(70)
     }
     throw new Error('Model not ready: ' + id)

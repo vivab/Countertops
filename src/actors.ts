@@ -1,5 +1,4 @@
-import { grips, downloadedGripFits } from './grips'
-import { npcWeaponArt } from './downloaded-weapons'
+import { grips } from './grips'
 import * as T from 'three'
 import R from '@dimforge/rapier3d-compat'
 import { V, type Kit } from './models'
@@ -154,9 +153,6 @@ export class Actor {
   weapon: number
   hands: T.Object3D[] = []
   gun: T.Object3D
-  private npcArt?: T.Group
-  private npcMagHome?: T.Vector3
-  private legacyWeaponMeshes: T.Mesh[] = []
   private motionTime?: number
   private motionBlend = 0
   private jumpCycle = -1
@@ -180,9 +176,6 @@ export class Actor {
     this.gun = make(ct ? 'gun1' : 'gun0')
     this.node('spine').add(this.gun)
     this.weapon = ct ? 1 : 0
-    this.gun.traverse(o => {
-      if (o instanceof T.Mesh) this.legacyWeaponMeshes.push(o)
-    })
     if (!local) {
       this.hands = ['right', 'left'].map((side) =>
         make('grip' + side + this.weapon),
@@ -565,22 +558,6 @@ export class Actor {
     head.rotation.set(-torso.rotation.x + 0.045, -0.07 - (contacts ? this.strideSwing * 0.035 : 0), -torso.rotation.z * 0.72)
     head.position.x = -0.6
     const pistol = this.weapon === 1
-    const visualId = pistol ? 'usp' : 'ak47'
-    if (!this.local && !this.npcArt) {
-      const art = npcWeaponArt(visualId)
-      if (art) {
-        this.npcArt = art.clone(true)
-        this.npcArt.name = 'npc-art-' + visualId
-        this.npcArt.traverse(o => {
-          if (o instanceof T.Mesh) { o.castShadow = false; o.receiveShadow = true }
-        })
-        this.gun.add(this.npcArt)
-        this.npcMagHome = this.npcArt.getObjectByName('mag')?.position.clone()
-        // The visible legacy prop stays present until the correct class LOD
-        // has decoded. Hide meshes only; retain existing animated hands.
-        for (const mesh of this.legacyWeaponMeshes) mesh.visible = false
-      }
-    }
     const cycle = (time + (pistol ? 4 : 0)) % 10
     const reload =
       !contacts && cycle >= 6 && cycle <= 8
@@ -608,9 +585,6 @@ export class Actor {
     )
     const magazine = this.gun.getObjectByName('mag')!
     magazine.position.y = (pistol ? -2 : -1) - pull * 15
-    const visibleMagazine = this.npcArt?.getObjectByName('mag')
-    if (visibleMagazine && this.npcMagHome)
-      visibleMagazine.position.copy(this.npcMagHome).add(new V(0,-pull*15,0))
     this.gun.getObjectByName('bolt')!.position.z = shot * 3.6
     this.gun.rotation.set(
       (pistol ? 0.12 : 0.17) +
@@ -627,25 +601,14 @@ export class Actor {
       right.position.fromArray(base.right)
       left.position.fromArray(base.left)
       if (!pistol) left.position.z = -23
-      const fit = this.npcArt && downloadedGripFits[visualId]
-      if (fit) {
-        right.position.add(new V(...fit.right))
-        right.rotation.set(...fit.rightTilt)
-        right.scale.set(...fit.rightScale)
-        left.rotation.set(...fit.leftTilt)
-        left.scale.set(...fit.leftScale)
-        if (!pistol && Array.isArray(this.npcArt!.userData.visualSupport))
-          left.position.fromArray(this.npcArt!.userData.visualSupport)
-        left.position.add(new V(...fit.left))
-        if (pistol) left.position.add(new V(...fit.right))
-      }
+      // NPCs use the compact original baked kit. The same hand/animation
+      // nodes are retained; there is no asynchronous donor-art swap.
       left.position.lerp(
-        visibleMagazine ? visibleMagazine.position : magazine.position
-          .clone().add(pistol ? new V(0, -4, 1) : new V(0, -8, -1)),
+        magazine.position.clone().add(pistol ? new V(0, -4, 1) : new V(0, -8, -1)),
         transition,
       )
       left.position.x -= Math.sin(transition * Math.PI) * 8
-      left.rotation.y = (fit ? fit.leftTilt[1] : 0) + (pistol ? 0 : -transition * 1.35)
+      left.rotation.y = pistol ? 0 : -transition * 1.35
       this.reach(-1, right, base.trigger)
       this.reach(1, left, base.support)
     }

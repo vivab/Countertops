@@ -4,7 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { weaponById } from '../src/weapon-catalog.ts'
 
 // Visual QA uses only production mode selection, normal input, and screenshots.
-// No changes to the View, hand transforms, character state, or imported props.
+// No changes to the View, hand transforms, character state, or original props.
 const base = new URL(
   process.env.QASR_URL || 'http://127.0.0.1:4173/Countertops/',
 )
@@ -39,6 +39,7 @@ page.on('request', (r) => {
   const u = new URL(r.url())
   if (['http:', 'https:'].includes(u.protocol) && u.origin !== base.origin)
     external.push(u.href)
+  if (/\/third-party\/weapons\//i.test(u.pathname)) loaded.set(u.pathname, 'requested')
 })
 page.on('response', (r) => {
   const u = new URL(r.url())
@@ -210,20 +211,15 @@ async function waitAsset(id) {
     await page.waitForTimeout(80)
     await tick(1)
     const s = await selected()
-    if (s.id === id && s.art === 'downloaded') break
+    if (s.id === id && s.art === 'original') break
   }
   const s = await selected()
   assert.deepEqual(
     s,
-    { id, art: 'downloaded' },
-    id + ' actual model, not a local fallback',
+    { id, art: 'original' },
+    id + ' actual original model, not a fallback',
   )
-  assert.ok(
-    [...loaded].some(
-      ([u, v]) => u.endsWith('/' + id + '.glb') && [200, 304].includes(v),
-    ),
-    id + ' model was fetched',
-  )
+  assert.equal(loaded.size, 0, 'no imported model traffic')
 }
 async function equip(def) {
   if (def.category === 'knives') await selectWeaponSlot(2)
@@ -334,6 +330,7 @@ try {
   }
   assert.deepEqual(errors, [], 'no uncaught browser errors')
   assert.deepEqual(external, [], 'no runtime remote requests')
+  assert.equal(loaded.size, 0, 'all 26 models must be local original art')
   console.log(
     'PASS representative idle + inspect + active reload + restored poses. Actual grip quality must still be judged visually.',
   )

@@ -1,4 +1,5 @@
 /* Baked prop renders: a compact, responsive catalogue without runtime 3D. */
+#qasr-buy #armory-grid { grid-auto-rows: max-content; }
 #qasr-buy #armory-grid .armory-card {
   min-width: 0;
   justify-content: flex-start;
@@ -10,22 +11,29 @@
 #armory-grid .armory-card-foot {
   min-width: 0;
   max-width: 100%;
+  flex-shrink: 0;
 }
 #armory-grid .armory-price { flex-shrink: 0; white-space: nowrap; }
 #armory-grid .armory-item-name,
 #armory-grid .armory-detail,
 #armory-grid .armory-card-foot { overflow-wrap: anywhere; }
 #armory-grid .armory-card-art {
-  display: grid;
+  display: block;
+  position: relative;
+  flex: none;
   width: 100%;
   min-width: 0;
-  height: clamp(44px, 13vh, 78px);
-  place-items: center;
+  height: clamp(50px, 15vh, 78px);
+  overflow: hidden;
   background: radial-gradient(ellipse at center,#8da2a54d,#5c75733a 40%,#17252b00 76%);
   pointer-events: none;
 }
 #armory-grid .armory-card-art img {
+  display: block;
+  position: absolute;
+  inset: 0;
   max-width: 100%;
+  max-height: 100%;
   width: 100%;
   height: 100%;
   object-fit: contain;

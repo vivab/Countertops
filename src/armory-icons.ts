@@ -9,9 +9,9 @@ export function armoryIconUrl(id: string): string | undefined {
     UTILITY_DEFS.some((item) => item.id === id) ||
     id === 'objective'
   ) {
-    // The M4 art was refreshed in 0.7.3. Give this one replacement a
-    // revision suffix so a long-lived mobile tab cannot serve the old icon.
-    return import.meta.env.BASE_URL + 'armory-icons/' + id + '.webp' + (id === 'm4' ? '?art=073' : '')
+    // Every catalogue preview was regenerated from original game art for 0.9.1.
+    // A long-lived mobile tab must not reuse the former imported silhouettes.
+    return import.meta.env.BASE_URL + 'armory-icons/' + id + '.webp?art=091'
   }
   return undefined
 }

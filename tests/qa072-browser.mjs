@@ -42,6 +42,7 @@ async function makePage(touchEnabled = true, width = 844, height = 390) {
     const u = new URL(r.url())
     if (['http:', 'https:'].includes(u.protocol) && u.origin !== base.origin)
       external.push(u.href)
+    if (/\/third-party\/weapons\//i.test(u.pathname)) glbs.set(u.pathname, 'requested')
   })
   p.on('response', (r) => {
     const u = new URL(r.url())
@@ -281,16 +282,10 @@ async function awaitAsset(id) {
     await page.waitForTimeout(85)
     await tick(1)
     const s = await selectedAsset()
-    if (s.id === id && s.art === 'downloaded') break
+    if (s.id === id && s.art === 'original') break
   }
-  assert.deepEqual(await selectedAsset(), { id, art: 'downloaded' })
-  assert.ok(
-    [...glbs].some(
-      ([path, status]) =>
-        path.endsWith('/' + id + '.glb') && [200, 304].includes(status),
-    ),
-    id + ' fetched real local GLB',
-  )
+  assert.deepEqual(await selectedAsset(), { id, art: 'original' })
+  assert.equal(glbs.size, 0, 'no imported model requests')
 }
 const sameSelected = async (spec) =>
   spec === WEAPON ? selectedAsset() : text('#utility-name')
@@ -614,39 +609,26 @@ async function mobile() {
   await awaitAsset('famas')
   console.log('PASS classic unavailable slot and purchase unlock')
 }
-async function retryModels() {
+async function noDonorDependency() {
   await page.setViewportSize({ width: 844, height: 390 })
   await enter('training', 'ct')
-  for (const [id, category, kind] of [
-    ['m4a1', 'rifles', '503'],
-    ['awp', 'snipers', 'abort'],
-  ]) {
-    let attempts = 0
-    const pattern = new RegExp('/third-party/weapons/' + id + '\\.glb(?:\\?|$)')
-    const handler = async (route) => {
-      attempts++
-      if (attempts === 1) {
-        if (kind === '503')
-          return route.fulfill({
-            status: 503,
-            body: 'Transient browser QA condition',
-          })
-        return route.abort('failed')
-      }
-      return route.continue()
-    }
-    await page.route(pattern, handler)
-    try {
+  let requests = 0
+  const pattern = /\/third-party\/weapons\//
+  const handler = async (route) => {
+    requests++
+    return route.abort('failed')
+  }
+  await page.route(pattern, handler)
+  try {
+    for (const [id, category] of [['m4a1', 'rifles'], ['awp', 'snipers']]) {
       await buy(category, id)
-      // No intervening weapon choice: downloaded state must recover on its
-      // own after a deliberately transient same-origin network error.
       await awaitAsset(id)
-      assert.ok(attempts >= 2, id + ' loader retried ' + kind)
-      await shot('recovered-' + id)
-      console.log('PASS ' + kind + ' automatic local asset retry', id, attempts)
-    } finally {
-      await page.unroute(pattern, handler)
+      await shot('original-offline-' + id)
     }
+    assert.equal(requests, 0)
+    console.log('PASS original visual art unaffected by unavailable donor path')
+  } finally {
+    await page.unroute(pattern, handler)
   }
 }
 async function artCards() {
@@ -786,10 +768,10 @@ async function allModels() {
     else await buy(w.category, w.id)
     await awaitAsset(w.id)
     assert.ok((await text('#name')).includes(w.name), w.id + ' actual HUD name')
-    console.log('PASS actual GLB via armory', w.id)
+    console.log('PASS actual original prop via armory', w.id)
   }
   console.log(
-    'PASS all 26 downloaded model paths and actual rendered selection',
+    'PASS all 26 original game models and actual rendered selection',
   )
 }
 async function desktop() {
@@ -836,14 +818,15 @@ try {
   page = await makePage(true)
   session = await page.context().newCDPSession(page)
   await mobile()
-  if (process.env.QA072_RETRY === '1') await retryModels()
+  if (process.env.QA072_RETRY === '1') await noDonorDependency()
   if (process.env.QA072_ART === '1') await artCards()
   if (process.env.QA072_ALL_MODELS === '1') await allModels()
   if (process.env.QA072_QUICK !== '1') await desktop()
   assert.deepEqual(errors, [], 'no uncaught browser errors')
   assert.deepEqual(external, [], 'no external runtime requests')
+  assert.equal(glbs.size, 0, 'no donor model traffic')
   console.log(
-    'PASS production 0.7.2 radial controls and actual GLB/HUD verification.',
+    'PASS production 0.7.2 radial controls and actual original art/HUD verification.',
   )
 } catch (e) {
   notes.push(e.message)

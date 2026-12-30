@@ -1,12 +1,12 @@
 import { pose } from './motion'
-import { downloadedProp, downloadedArtState, warmEquippedWeaponArt } from './downloaded-weapons'
 import {
   DUAL_LANE,
   makeArenaProp,
   makeHeldProp,
   type ArenaPropKind,
+  type Point,
 } from './view-skins'
-import { grips, viewElbows, downloadedGripFits } from './grips'
+import { grips, viewElbows, originalGripFits } from './grips'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
@@ -463,7 +463,8 @@ export class View {
       fresh?: T.Object3D
       home?: T.Vector3
       twin?: T.Object3D
-      support?: [number, number, number]
+      support?: Point
+      primary?: Point
       muzzleUncovered?: [number, number, number]
       sil?: T.Object3D
       magContact?: [number, number, number]
@@ -580,90 +581,94 @@ export class View {
       t = w.progress
     const id = carried ? 'carry-' + carried : w.gun.id
     if (!carried) {
-      const equipped = w.loadout.map((item) => item.id)
-      const equippedKey = equipped.join('|') + ':' + id
+      const equipped = new Set(w.loadout.map((item) => item.id))
+      equipped.add(id)
+      const equippedKey = [...equipped].sort().join('|')
       if (equippedKey !== this.equippedArtKey) {
         this.equippedArtKey = equippedKey
-        warmEquippedWeaponArt(equipped, id)
-        // The visual queue releases the old unequipped GLB resources; don't
-        // keep a stale scene object pointing at disposed textures/geometry.
+        // Model geometry is generated locally when needed. Retire only old
+        // held-item instances; utility art and shared material tiles stay
+        // alive. Cloned decorative components can share vertex buffers.
         for (const [key, variant] of this.variants) {
-          if (key.startsWith('asset-') && !equipped.includes(key.slice(6))) {
-            this.rig.remove(variant.gun)
-            this.variants.delete(key)
-          }
+          if (!key.startsWith('original-') || equipped.has(key.slice(9))) continue
+          this.rig.remove(variant.gun)
+          const unique = new Set<T.BufferGeometry>()
+          variant.gun.traverse(o => {
+            if (o instanceof T.Mesh) unique.add(o.geometry)
+          })
+          unique.forEach(g => g.dispose())
+          this.variants.delete(key)
         }
       }
     }
-    const external = carried ? undefined : downloadedProp(id)
-    const visualKey = external ? 'asset-' + id : id
+    const visualKey = carried ? id : 'original-' + id
     if (this.propId !== visualKey) {
       this.propId = visualKey
-      const canvas = document.getElementById('game')
-      if (canvas) {
-        canvas.dataset.weaponId = id
-        canvas.dataset.weaponArt = carried
-          ? 'local-prop'
-          : downloadedArtState(id)
-      }
-
       if (this.activeVariant) this.rig.remove(this.activeVariant.gun)
       let variant = this.variants.get(visualKey)
       if (!variant) {
-        const prop = carried
-          ? {
-              body: makeArenaProp(carried),
-              muzzle: [0, 0, 0] as [number, number, number],
-            }
-          : (external ?? makeHeldProp(id))
-        if (carried && prop) prop.body.scale.setScalar(objective ? 55 : 44)
-        if (prop) {
-          const mag = prop.body.getObjectByName('mag')
-          const fresh = mag?.clone(),
-            home = mag?.position.clone()
-          if (fresh) {
-            fresh.visible = false
-            prop.body.add(fresh)
-          }
-          variant = {
-            gun: prop.body,
-            muzzle: prop.muzzle,
-            mag,
-            fresh,
-            home,
-            twin: prop.body.getObjectByName('twin'),
-            support: external?.support,
-            muzzleUncovered: external?.muzzleUncovered,
-            sil: external?.body.getObjectByName('sil'),
-            magContact: external?.magContact,
-            twinMag: prop.body.getObjectByName('twin')?.getObjectByName('mag'),
-            twinMagHome: prop.body
-              .getObjectByName('twin')
-              ?.getObjectByName('mag')
-              ?.position.clone(),
-          }
-          this.variants.set(visualKey, variant)
+        // The entire catalogue now uses original locally built art. A missing
+        // registered item is an error, never an invisible or borrowed prop.
+        const prop: {
+          body: T.Group
+          muzzle: Point
+          support?: Point
+          primary?: Point
+          muzzleUncovered?: Point
+          magContact?: Point
+        } | null = carried
+          ? { body: makeArenaProp(carried), muzzle: [0, 0, 0] }
+          : makeHeldProp(id)
+        if (!prop) throw new Error('Missing original game art: ' + id)
+        if (carried) prop.body.scale.setScalar(objective ? 55 : 44)
+        const mag = prop.body.getObjectByName('mag')
+        const fresh = mag?.clone(), home = mag?.position.clone()
+        if (fresh) {
+          fresh.visible = false
+          prop.body.add(fresh)
         }
+        let magContact = prop.magContact
+        if (!magContact && mag) {
+          // A virtual palm follows the visible decorative mesh via its local
+          // art center rather than positions inherited from donor models.
+          prop.body.updateMatrixWorld(true)
+          const bounds = new T.Box3().setFromObject(mag)
+          if (!bounds.isEmpty())
+            magContact = mag.worldToLocal(bounds.getCenter(new V())).toArray() as Point
+        }
+        variant = {
+          gun: prop.body,
+          muzzle: prop.muzzle,
+          mag, fresh, home,
+          twin: prop.body.getObjectByName('twin'),
+          support: prop.support,
+          primary: prop.primary,
+          muzzleUncovered: prop.muzzleUncovered,
+          sil: prop.body.getObjectByName('sil'),
+          magContact,
+          twinMag: prop.body.getObjectByName('twin')?.getObjectByName('mag'),
+          twinMagHome: prop.body.getObjectByName('twin')?.getObjectByName('mag')?.position.clone(),
+        }
+        this.variants.set(visualKey, variant)
       }
       this.activeVariant = variant
-      if (variant) this.rig.add(variant.gun)
+      this.rig.add(variant.gun)
+      // Publish an art status only after the actual local prop exists in-scene.
+      const canvas = document.getElementById('game')
+      if (canvas) {
+        canvas.dataset.weaponId = id
+        canvas.dataset.weaponArt = carried ? 'local-prop' : 'original'
+      }
       if ((id === 'dualies' || objective) && !this.twinHand) {
         this.twinHand = clone(this.pieces[1].r)
         this.twinHand.scale.x *= -1
         this.rig.add(this.twinHand)
       }
     }
-    const canvas = document.getElementById('game')
-    if (
-      canvas &&
-      !carried &&
-      canvas.dataset.weaponArt !== downloadedArtState(id)
-    )
-      canvas.dataset.weaponArt = downloadedArtState(id)
     const variant = this.activeVariant,
       dual = id === 'dualies',
       mirrored = dual || objective
-    const fit = external ? downloadedGripFits[id] : undefined
+    const fit = carried ? undefined : originalGripFits[id]
     for (const [j, g] of this.pieces.entries()) {
       g.gun.visible = j === i && !variant
       g.l.visible = j === i && !mirrored
@@ -750,7 +755,7 @@ export class View {
     // Leave room for both hands and the displaced decorative magazine in a
     // single-sidearm close-up. The entire visual rig stays together.
     const sidearmCloseup = i === 1 && !carried && !dual ? grip : 0
-    // The longer imported M4A1 art needs room during the profile turn;
+    // The longer original M4A1 art needs room during the profile turn;
     // keep the whole decorative silhouette and hands in the mobile image.
     const longArtCloseup = id === 'm4a1' ? Math.max(check, grip * 0.55) : 0
     const frameBlend = 1 - 0.28 * Math.max(check, draw)
@@ -816,13 +821,13 @@ export class View {
     r.scale.set(...(fit?.rightScale ?? [1, 1, 1]))
     l.scale.set(...(fit?.leftScale ?? [1, 1, 1]))
     if (mirrored) l.scale.set(-r.scale.x, r.scale.y, r.scale.z)
-    r.position.fromArray(anchors.right)
-    l.position.fromArray(anchors.left)
+    r.position.fromArray(variant?.primary ?? anchors.right)
+    l.position.fromArray(variant?.support ?? anchors.left)
     l.rotation.set(...(fit?.leftTilt ?? [0, 0, 0]))
-    if (variant && ak) {
-      if (variant.support) l.position.fromArray(variant.support)
-      else l.position.z = Math.max(l.position.z, variant.muzzle[2] * 0.53)
-    }
+    if (variant && ak && !variant.support)
+      l.position.z = Math.max(l.position.z, variant.muzzle[2] * 0.53)
+    if (variant?.primary && !variant.support && i === 1 && !dual)
+      l.position.add(new V(...variant.primary).sub(new V().fromArray(anchors.right)))
     if (fit) {
       r.position.add(new V(...fit.right))
       l.position.add(new V(...fit.left))
@@ -901,7 +906,7 @@ export class View {
         l.position.lerp(target, grip)
         l.position.x -= Math.sin(grip * Math.PI) * (ak ? 3.5 : 2.2)
         // After the part returns, the off hand settles on the annotated
-        // resting point. No reaching through the imported mesh.
+        // resting point. No reaching through the original art mesh.
         l.position.lerp(restSupport, rack * 0.72)
         l.rotation.set(
           fit.leftTilt[0] + (ak ? 1.32 : -0.24) * grip * (1 - rack),

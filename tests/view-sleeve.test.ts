@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import { hand, sleeve } from '../tools/hands'
-import { downloadedGripFits } from '../src/grips'
+import { originalGripFits } from '../src/grips'
 
 test('visual uniform sleeve retains wrist-to-elbow rig envelope and fitted cuff', () => {
   const root = new T.Group()
@@ -21,9 +21,9 @@ test('visual uniform sleeve retains wrist-to-elbow rig envelope and fitted cuff'
   assert.ok(fabric.min.y > 7 && fabric.min.y < 9)
   assert.ok(fabric.max.y > 32)
 })
-test('large imported decorative props retain a farther whole-rig camera framing', () => {
+test('large original decorative props retain a farther whole-rig camera framing', () => {
   for (const id of ['p90', 'awp', 'scout', 'm249', 'g3sg1', 'm4a1']) {
-    const fit = downloadedGripFits[id]
+    const fit = originalGripFits[id]
     assert.ok(fit.framing[2] <= -6.5 && fit.framing[2] >= -13.2, id)
   }
 })

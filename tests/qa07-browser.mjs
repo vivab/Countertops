@@ -569,50 +569,12 @@ async function modelRuns() {
       await tick(8)
       assert.ok(!(await $('#qasr-buy').isVisible()), item.id + ' selected')
     }
-    if (process.env.QA_EXPECT_DOWNLOADED === '1') {
-      // Asset URL and actual rendered selection both have to prove a swap;
-      // merely prefetching a local GLB does not qualify as imported art.
-      const pathname = '/third-party/weapons/' + item.id + '.glb'
-      let selected
-      for (let i = 0; i < 50; i++) {
-        await page.waitForTimeout(100)
-        await tick(1)
-        selected = await page.evaluate(() => {
-          const el = document.querySelector('[data-weapon-art]')
-          return el
-            ? {
-                art: el.getAttribute('data-weapon-art'),
-                id:
-                  el.getAttribute('data-weapon-id') ||
-                  el.getAttribute('data-weapon-asset'),
-              }
-            : null
-        })
-        if (
-          selected?.art === 'downloaded' &&
-          selected?.id === item.id &&
-          [...resources].some(
-            ([url, status]) =>
-              url.endsWith(pathname) && [200, 304].includes(status),
-          )
-        )
-          break
-      }
-      assert.equal(selected?.art, 'downloaded', item.id + ' imported mesh used')
-      assert.ok(
-        [...resources].some(
-          ([url, status]) =>
-            url.endsWith(pathname) && [200, 304].includes(status),
-        ),
-        item.id + ' local downloaded asset fetched successfully',
-      )
-      assert.equal(
-        selected?.id,
-        item.id,
-        item.id + ' downloaded marker matches selection',
-      )
-      console.log('PASS imported asset', item.id, JSON.stringify(selected))
-    }
+    const selected = await page.evaluate(() => {
+      const el = document.getElementById('game')
+      return {id: el?.dataset.weaponId, art: el?.dataset.weaponArt}
+    })
+    assert.deepEqual(selected, {id: item.id, art: 'original'}, 'actual local model ' + item.id)
+    assert.ok(![...resources.keys()].some(path => /\/third-party\/weapons\//i.test(path)), 'no donor assets')
     await shot('model-' + item.id)
     if (item.category === 'rifles' || item.category === 'pistols') {
       const rounds = Number(await text('#rounds'))
@@ -644,6 +606,7 @@ try {
   if (process.env.QA_SKIP_MAP !== '1') await mapRuns()
   if (process.env.QA_SKIP_MODELS !== '1') await modelRuns()
   assert.deepEqual(errors, [], 'no uncaught page JS errors')
+  assert.ok(![...resources.keys()].some(path => /\/third-party\/weapons\//i.test(path)), 'no donor assets')
   assert.deepEqual(
     external,
     [],
