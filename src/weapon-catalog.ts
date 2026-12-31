@@ -190,8 +190,8 @@ function item(
 }
 export const WEAPONS: readonly WeaponDef[] = Object.freeze([
   // Initial legacy references 0, 1, 2 retained; all new code uses stable IDs.
-  item('ak47', 'АК-47', 'rifles', 't', 1000),
-  item('usp', 'USP', 'pistols', 'both', 180),
+  item('ak47', 'АК-47', 'rifles', 'both', 1000),
+  item('usp', 'USP', 'pistols', 'both', 180, { mode: 'auto' }),
   item('knife-ct', 'Нож спецназа', 'knives', 'ct', 0),
   item('knife-t', 'Нож террористов', 'knives', 't', 0),
   item('deagle', 'Desert Eagle', 'pistols', 'both', 650, {
@@ -210,6 +210,7 @@ export const WEAPONS: readonly WeaponDef[] = Object.freeze([
     reload: 1.48,
   }),
   item('dualies', 'Двойные пистолеты', 'pistols', 'both', 450, {
+    mode: 'auto',
     capacity: 24,
     reserve: 48,
     damage: 25,
@@ -280,7 +281,7 @@ export const WEAPONS: readonly WeaponDef[] = Object.freeze([
     heat: 0.15,
   }),
   item('sawedoff', 'Обрез', 'shotguns', 'both', 500, {
-    capacity: 3,
+    capacity: 2,
     reserve: 18,
     damage: 12,
     pellets: 5,

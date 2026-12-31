@@ -115,7 +115,7 @@ try {
     }
     throw new Error('Model not ready: ' + id)
   }
-  await waitArt('m4')
+  await waitArt('ak47')
   await tick(10, true)
   await advance(5)
   assert.equal(await $('#reload').getAttribute('data-icon'), 'inspect')

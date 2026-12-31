@@ -1,3 +1,4 @@
+import { shotRays } from './ballistics'
 import * as T from 'three'
 import { ShadowCadence } from './shadow-cadence'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
@@ -16,7 +17,7 @@ import { canReload, requestWeaponAction } from './weapon-action'
 import { kit, View, V } from './models'
 import { Range } from './range'
 import { Actor } from './actors'
-import { Effects, sound, unlock } from './effects'
+import { Effects, fireSound, sound, unlock } from './effects'
 import {
   QasrMatch,
   chooseSpectator,
@@ -247,8 +248,6 @@ export async function play({ mode, selectedTeam, canvas, control, ui }: GameSess
   window.addEventListener('keydown', unlock)
   let yaw = 0,
     pitch = 0,
-    rise = 0,
-    drift = 0,
     hit = 0,
     toast = 0,
     time = 0,
@@ -295,7 +294,7 @@ export async function play({ mode, selectedTeam, canvas, control, ui }: GameSess
     w.setTeamKnife(equipmentTeam())
     // Side-specific initial weapon; classic starts with this slot unavailable.
     w.equipWeapon(
-      equipmentTeam() === 0 ? (classic ? 'famas' : 'm4') : 'ak47',
+      match && equipmentTeam() === 0 ? (classic ? 'famas' : 'm4') : 'ak47',
       equipmentTeam(),
     )
     if (!classic) {
@@ -319,8 +318,8 @@ export async function play({ mode, selectedTeam, canvas, control, ui }: GameSess
     player.ground = false
     player.capsule.setHalfHeight(0.58)
     yaw = spawn.yaw
-    pitch = rise = drift = hit = 0
-    view.kick = view.lagX = view.lagY = 0
+    pitch = hit = 0
+    view.lagX = view.lagY = 0
     eye = spawn.y + 1.64
     camera.position.set(spawn.x, eye, spawn.z)
     camera.rotation.set(0, yaw, 0, 'YXZ')
@@ -512,34 +511,29 @@ export async function play({ mode, selectedTeam, canvas, control, ui }: GameSess
   }
   const spread = () =>
     w.spread(player.speed, player.duck, player.ground) * (scoped ? 0.42 : 1)
+  function weaponCue(kind: string) {
+    if (kind === 'cycle') {
+      fx.eject(camera, false, w.gun)
+      sound('bolt')
+    } else sound(kind)
+  }
   function shoot(heavy: boolean) {
     if (!canTag()) return
+    // Capture accuracy before the current shot heats up the weapon.
     const error = spread(),
-      shot = w.fire(heavy)
+      shot = w.fire(heavy, player.duck)
     if (!shot) return
     const blade = w.slot === 2
-    if (!blade) {
-      view.kick = w.slot ? 0.68 : 1
-      fx.eject(camera)
-      if (w.heat > 0.72) fx.burst(camera.localToWorld(view.smokePoint.clone()))
+    if (blade) sound('knife')
+    else {
+      const left = w.lastHand === 'left'
+      if (!w.manualCycle && w.gun.id !== 'sawedoff' && w.gun.id !== 'revolver')
+        fx.eject(camera, left, w.gun)
+      if (w.heat > 0.72) fx.burst(camera.localToWorld(view.smokePoint(w)))
+      fireSound(w.gun, w.silencer, left)
     }
-    sound(
-      blade
-        ? 'knife'
-        : !w.slot
-          ? 'ak'
-          : w.gun.id === 'usp' && w.silencer
-            ? 'quiet'
-            : 'usp',
-    )
-    rise += shot.pitch
-    drift += shot.yaw
-    const castOne = () => {
-      const angle = Math.random() * Math.PI * 2,
-        r = blade ? 0 : Math.sqrt(Math.random()) * (error + shot.pelletSpread)
-      const d = new V(r * Math.cos(angle), r * Math.sin(angle), -1)
-        .normalize()
-        .applyQuaternion(camera.quaternion)
+    const castOne = (x: number, y: number, z: number) => {
+      const d = new V(x, y, z)
       const ray = new R.Ray(camera.position, d)
       const result = world.castRayAndGetNormal(
         ray,
@@ -581,7 +575,7 @@ export async function play({ mode, selectedTeam, canvas, control, ui }: GameSess
         }
       }
     }
-    for (let i = 0; i < shot.pellets; i++) castOne()
+    shotRays(shot, pitch, yaw, error, castOne)
   }
   function update() {
     time += step
@@ -604,12 +598,7 @@ export async function play({ mode, selectedTeam, canvas, control, ui }: GameSess
     view.lagX = clamp(view.lagX - control.dx * 9, -3, 3) * 0.84
     view.lagY = clamp(view.lagY + control.dy * 0.45, -0.14, 0.14) * 0.84
     control.dx = control.dy = 0
-    if (w.since > 0.15) {
-      rise *= 0.89
-      drift *= 0.89
-    }
-    view.kick *= 0.68
-    w.tick(step, sound)
+    w.tick(step, weaponCue)
     const playing = canPlay()
     if (!match && previousTeam !== equipmentTeam()) {
       previousTeam = equipmentTeam()
@@ -739,8 +728,9 @@ export async function play({ mode, selectedTeam, canvas, control, ui }: GameSess
         spectator = next
         if (next) {
           yaw = next.actor.model.rotation.y + Math.PI
-          pitch = rise = drift = 0
-          view.kick = view.lagX = view.lagY = 0
+          pitch = 0
+          w.recoil.reset()
+          view.lagX = view.lagY = 0
         }
       }
     }
@@ -764,9 +754,9 @@ export async function play({ mode, selectedTeam, canvas, control, ui }: GameSess
       )
     }
     camera.rotation.set(
-      clamp(pitch + rise, -1.5, 1.5),
-      yaw + drift,
-      view.kick * 0.008 * Math.sin(time * 194),
+      clamp(pitch + w.recoil.cameraPitch, -1.5, 1.5),
+      yaw + w.recoil.cameraYaw,
+      0,
       'YXZ',
     )
     camera.updateMatrixWorld()
@@ -992,7 +982,10 @@ export async function play({ mode, selectedTeam, canvas, control, ui }: GameSess
     } else if (toast <= 0) text('toast', '')
     el('sight').style.setProperty(
       '--gap',
-      5 + spread() * innerHeight * 0.63 + 'px',
+      5 +
+        ((spread() + w.gun.pelletSpread) * innerHeight) /
+          (2 * Math.tan((camera.fov * Math.PI) / 360)) +
+        'px',
     )
     control.updateWeaponWheel(
       w.loadout.map((gun, i) => ({
@@ -1100,6 +1093,7 @@ export async function play({ mode, selectedTeam, canvas, control, ui }: GameSess
       const url = new URL(location.href)
       url.searchParams.delete('mode')
       url.searchParams.delete('team')
+      url.searchParams.delete('weapon')
       location.assign(url)
       return
     }
@@ -1169,6 +1163,12 @@ export async function play({ mode, selectedTeam, canvas, control, ui }: GameSess
     }
   }
   resetRound()
+  // Training links pass through the same catalogue and team checks as
+  // the armory. Never apply a URL item to either match or after a reset.
+  if (mode === 'training') {
+    const requested = new URLSearchParams(location.search).get('weapon')
+    if (requested && weaponById(requested)) purchase(requested)
+  }
   el('loading').remove()
   hud()
   requestAnimationFrame(frame)

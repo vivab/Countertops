@@ -146,8 +146,8 @@ export class ArmoryPanel {
       (d) => d.team === 'both' || d.team === (state.team === 0 ? 'ct' : 't'),
     )
     const recommended = free
-      ? [state.team === 0 ? 'famas' : 'ak47', 'deagle', 'scout', 'flash']
-      : [state.team === 0 ? 'famas' : 'ak47', 'helmet', 'vest', 'ammo']
+      ? ['ak47', 'deagle', 'scout', 'flash']
+      : ['ak47', 'helmet', 'vest', 'ammo']
     const shown =
       this.active === 'quick'
         ? recommended

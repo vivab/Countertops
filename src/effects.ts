@@ -1,9 +1,59 @@
 import * as T from 'three'
 import R from '@dimforge/rapier3d-compat'
 import { V, texture } from './models'
+import { fillShot, shotDuration, shotKey } from './shot-sound'
+import type { WeaponDef } from './weapon-catalog'
 import type { Surface } from './range'
 const rand = () => Math.random() - 0.5
+// Reuse two small, hollow profiles across the entire physics pool.
+function casing(red: boolean) {
+  const outline = red
+    ? [
+        [0, -23],
+        [8, -23],
+        [8, -21],
+        [7, -21],
+        [7, -12],
+        [7, -11],
+        [7, 22],
+        [6, 22],
+        [6, 16],
+        [0, 16],
+      ]
+    : [
+        [0, -20],
+        [6, -20],
+        [6, -18],
+        [5, -18],
+        [5, -16],
+        [6, -16],
+        [5.7, 13],
+        [4.4, 16],
+        [4.4, 20],
+        [3.6, 20],
+        [3.6, 15],
+        [0, 15],
+      ]
+  const geometry = new T.LatheGeometry(
+    outline.map(([x, y]) => new T.Vector2(x * 0.001, y * 0.001)),
+    10,
+  )
+  const colors: number[] = []
+  const gold = new T.Color(0xbf9248),
+    hull = new T.Color(0x93231a),
+    inside = new T.Color(0x2d2015)
+  for (let j = 0; j <= 10; j++)
+    for (let i = 0; i < outline.length; i++) {
+      const color =
+        i >= outline.length - 2 ? inside : red && i >= 5 ? hull : gold
+      colors.push(color.r, color.g, color.b)
+    }
+  geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  return geometry
+}
 export class Effects {
+  private regular = casing(false)
+  private hull = casing(true)
   shells
   dust
   marks
@@ -12,9 +62,9 @@ export class Effects {
   shell = 0
   constructor(scene: T.Scene, world: R.World) {
     const brass = new T.Mesh(
-      new T.CylinderGeometry(0.009, 0.009, 0.041, 8),
+      this.regular,
       new T.MeshStandardMaterial({
-        color: 0xe6b04d,
+        vertexColors: true,
         metalness: 0.63,
         roughness: 0.37,
       }),
@@ -80,14 +130,23 @@ export class Effects {
     }
     for (const m of this.marks) m.visible = false
   }
-  eject(cam: T.Camera) {
+  eject(cam: T.Camera, left = false, weapon?: WeaponDef) {
+    const side = left ? -1 : 1
     const s = this.shells[this.shell++ % this.shells.length]
+    s.mesh.geometry = weapon?.category === 'shotguns' ? this.hull : this.regular
+    s.mesh.scale.y =
+      weapon?.slot === 1 || weapon?.category === 'smgs' ? 0.61 : 1
     s.body.setEnabled(true)
     s.life = 2.3
     s.mesh.visible = true
-    s.body.setTranslation(cam.localToWorld(new V(0.21, -0.08, -0.56)), true)
+    s.body.setTranslation(
+      cam.localToWorld(new V(side * 0.21, -0.08, -0.56)),
+      true,
+    )
     s.body.setLinvel(
-      new V(1.48 + rand(), 1.7 + rand(), -0.32).applyQuaternion(cam.quaternion),
+      new V(side * (1.48 + rand()), 1.7 + rand(), -0.32).applyQuaternion(
+        cam.quaternion,
+      ),
       true,
     )
     s.body.setAngvel(new V(12, 21, 34), true)
@@ -146,40 +205,54 @@ export function unlock() {
   audio ??= new AudioContext()
   if (audio.state === 'suspended') void audio.resume()
 }
+const buffers = new Map<string, AudioBuffer>()
+export function fireSound(gun: WeaponDef, silencer: boolean, left: boolean) {
+  if (!audio || gun.slot === 2) return
+  const key = shotKey(gun, silencer)
+  let clip = buffers.get(key)
+  if (!clip) {
+    clip = audio.createBuffer(
+      1,
+      Math.floor(audio.sampleRate * shotDuration(key)),
+      audio.sampleRate,
+    )
+    fillShot(key, clip.getChannelData(0), clip.sampleRate)
+    buffers.set(key, clip)
+  }
+  const source = audio.createBufferSource()
+  source.buffer = clip
+  source.playbackRate.value = 1 + 0.048 * rand()
+  if (gun.id === 'dualies' && audio.createStereoPanner) {
+    const pan = audio.createStereoPanner()
+    pan.pan.value = left ? -0.37 : 0.37
+    source.connect(pan).connect(audio.destination)
+  } else source.connect(audio.destination)
+  source.start()
+}
+
 export function sound(kind: string) {
   if (!audio) return
-  const shot = kind === 'ak' || kind === 'usp',
-    length = shot ? 0.32 : kind === 'knife' ? 0.18 : 0.09
-  const b = audio.createBuffer(
-    1,
-    Math.floor(audio.sampleRate * length),
-    audio.sampleRate,
-  )
-  const a = b.getChannelData(0)
-  for (let i = 0; i < a.length; i++) {
-    const t = i / audio.sampleRate,
-      u = t / length
-    a[i] =
-      (rand() +
-        Math.sin(
-          t *
-            (shot
-              ? 740 - 480 * u
-              : kind === 'out'
-                ? 5800
-                : kind === 'in'
-                  ? 3100
-                  : 6700),
-        ) *
-          0.36) *
-      Math.exp(-u * 6)
+  const length = kind === 'knife' ? 0.18 : 0.09
+  let b = buffers.get(kind)
+  if (!b) {
+    b = audio.createBuffer(
+      1,
+      Math.floor(audio.sampleRate * length),
+      audio.sampleRate,
+    )
+    const a = b.getChannelData(0)
+    const hz = kind === 'out' ? 5800 : kind === 'in' ? 3100 : 6700
+    for (let i = 0; i < a.length; i++) {
+      const t = i / audio.sampleRate
+      a[i] = (rand() + Math.sin(t * hz) * 0.36) * Math.exp((-6 * t) / length)
+    }
+    buffers.set(kind, b)
   }
   const source = audio.createBufferSource(),
     filter = audio.createBiquadFilter(),
     gain = audio.createGain()
-  filter.frequency.value =
-    kind === 'quiet' ? 620 : kind === 'knife' ? 900 : shot ? 4400 : 6100
-  gain.gain.value = shot ? 0.74 : 0.29
+  filter.frequency.value = kind === 'knife' ? 900 : 6100
+  gain.gain.value = 0.29
   source.buffer = b
   source.connect(filter).connect(gain).connect(audio.destination)
   source.start()

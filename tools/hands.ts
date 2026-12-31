@@ -54,10 +54,7 @@ function finger(p: Obj, name: string, r: number, path: number[][]) {
       const pt = curve
         .getPoint(i / n)
         .addScaledVector(frames.normals[i], radius * Math.cos(ang))
-        .addScaledVector(
-          frames.binormals[i],
-          radius * Math.sin(ang) * 0.89,
-        )
+        .addScaledVector(frames.binormals[i], radius * Math.sin(ang) * 0.89)
       v.push(...pt.toArray())
       uv.push(a / 12, i / n)
       si.push(k, Math.min(k + 1, pts.length - 1), 0, 0)
@@ -152,17 +149,8 @@ function knifeHands(p: Obj, left: boolean) {
     ])
     box(palm, rubber, 0, 2.02, 0.58, 5.48, 0.46, 3.45, 0.21)
     for (let i = -1; i <= 1; i++)
-      box(
-        palm,
-        cloth,
-        i * 1.35,
-        2.27,
-        0.58,
-        0.94,
-        0.18,
-        2.6,
-        0.08,
-      ).rotation.y = -0.2
+      box(palm, cloth, i * 1.35, 2.27, 0.58, 0.94, 0.18, 2.6, 0.08).rotation.y =
+        -0.2
   } else {
     // Reinforced metacarpal panel on the back of the knife glove.
     along(palm, leather, 0, [
@@ -313,8 +301,7 @@ export function hand(p: Obj, left: boolean, id: number) {
         [3.16, -2.16, z],
         [3.1, 0.56 - i * 0.37, z - 0.35],
       ])
-      box(base, rubber, -4.61, -2, z, 1.55, 3.35, 1.87, 0.75).rotation.z =
-        -0.42
+      box(base, rubber, -4.61, -2, z, 1.55, 3.35, 1.87, 0.75).rotation.z = -0.42
     }
     for (let i = 0; i < 4; i++) {
       const z = i * 2.08 - 3.15
@@ -332,14 +319,7 @@ export function hand(p: Obj, left: boolean, id: number) {
         ).rotation.z = -0.42
       }
     }
-    line(
-      base,
-      thread,
-      0.062,
-      [-5, -1, 4],
-      [-5.21, -0.37, 0],
-      [-4.7, -0.09, -4],
-    )
+    line(base, thread, 0.062, [-5, -1, 4], [-5.21, -0.37, 0], [-4.7, -0.09, -4])
   } else {
     loft(
       base,
@@ -354,13 +334,59 @@ export function hand(p: Obj, left: boolean, id: number) {
       20,
       0.8,
     )
-    // Web bridges the backstrap, index alone enters the trigger guard.
-    along(base, leather, 0, [
-      [2.74, 1.26, 2.85, 2.74],
-      [4.14, 2.95, 3.48, 1.98],
-      [5.62, 3.08, 3.12, 1.79],
-      [6.84, 2.7, 2.6, 2],
-    ])
+    // Taper the thumb web up to the backstrap. A pistol fills the pocket
+    // above the thumb; a long grip needs room for the wrist below the stock.
+    const pistol = id === 1
+    along(
+      base,
+      leather,
+      0,
+      [
+        [2.67, 1.19, 2.88, 2.71, -0.13],
+        [3.23, 1.96, 3.54, 2.43, -0.29],
+        [4.1, 2.89, 3.73, 1.88, -0.47],
+        [4.83, 3.11, 3.77, 1.68, -0.46],
+        [5.66, 3.18, 3.41, 1.71, -0.26],
+        [6.91, 2.69, 2.64, 1.96, 0.14],
+      ],
+      0.86,
+    )
+    along(
+      base,
+      leather,
+      2.13,
+      [
+        [1.32, 0.42, 0.69, -2.36],
+        [2.46, 0.75, 1.24, -2.21],
+        [3.36, 1.12, 1.72, -1.69],
+        [4.21, 2.15, pistol ? 2.54 : 1.88, -0.64, pistol ? -0.34 : 0.14],
+        [4.91, 2.76, pistol ? 2.7 : 2.08, 0.32, pistol ? -0.25 : 0.16],
+        [5.58, 2.34, 1.91, 0.37, 0.11],
+        [6.74, 1.62, 1.19, 0.84, 0.59],
+      ],
+      0.83,
+    )
+    // The seams run along the padded thenar and curve into the wrist cuff.
+    line(
+      base,
+      rubber,
+      0.065,
+      [-2.81, 2.37, 2.22],
+      [-2.62, 1.65, 3.48],
+      [-2.34, 0.73, 4.58],
+      [-1.28, -0.35, 5.65],
+      [-0.89, -1.54, 6.42],
+    )
+    line(
+      base,
+      thread,
+      0.045,
+      [-2.82, 2.65, 2.2],
+      [-2.72, 1.89, 3.48],
+      [-2.41, 0.94, 4.58],
+      [-1.34, -0.16, 5.65],
+      [-1, -1.31, 6.42],
+    )
     finger(p, 'digit0', 0.98, [
       [3.04, 2.65, -1.04],
       [2.37, 3.28, -4.52],
@@ -378,13 +404,12 @@ export function hand(p: Obj, left: boolean, id: number) {
       ])
     }
     finger(p, 'thumb', 1.07, [
-      [1.54, 2.44, 4.49],
-      [-1.29, 2.61, 3.55],
-      [-2.84, 2.95, 1.38],
-      [-2.78, 2.77, -2.46],
+      [0.76, 2.31, 4.29],
+      [-1.82, 2.94, 3.5],
+      [-2.79, 3.21, 1.24],
+      [-2.57, pistol ? 3.69 : 3.17, -2.41],
     ])
-    for (let i = 0; i < 4; i++)
-      guard(base, 4.44, 2.7 - i * 1.94, -0.77, -1.6)
+    for (let i = 0; i < 4; i++) guard(base, 4.44, 2.7 - i * 1.94, -0.77, -1.6)
     return
   }
   along(base, leather, -2, [
@@ -415,15 +440,69 @@ export function sleeve(p: Obj) {
     rubber,
     [
       [4.94, 3.76, 3.09],
-      [5.18, 3.83, 3.18],
-      [5.44, 3.78, 3.1],
+      [5.46, 3.83, 3.18],
+      [5.86, 3.78, 3.1],
     ],
     24,
   )
-  for (const s of [-1, 1]) {
-    box(p, rubber, s * 3.23, 2.31, 0, 0.91, 4.14, 3.11, 0.43)
-    for (let i = 0; i < 9; i++)
-      box(p, leather, s * 3.69, 0.75 + i * 0.38, 0, 0.09, 0.16, 2.63, 0.045)
+  // The retainer wraps the wrist on an ellipse. The tab, piping and
+  // contrasting stitches follow the curve so they never float off the cuff.
+  loft(
+    p,
+    rubber,
+    [
+      [0.72, 3.54, 2.85],
+      [0.9, 3.75, 3.03],
+      [1.13, 3.83, 3.09],
+      [3.99, 3.84, 3.11],
+      [4.18, 3.76, 3.05],
+      [4.31, 3.57, 2.93],
+    ],
+    28,
+  )
+  const wrap = (a: number, y: number, d = 0) => [
+    (3.8 + d) * Math.sin(a),
+    y,
+    -(3.08 + d) * Math.cos(a),
+  ]
+  for (const y of [1.32, 3.74]) {
+    const edge = Array.from({ length: 11 }, (_, i) =>
+      wrap(i * 0.31 - 1.55, y, 0.055),
+    )
+    line(p, leather, 0.073, ...edge)
+    for (let i = 0; i < 15; i++) {
+      const a = i * 0.146 - 1.02
+      const pt = wrap(a, y, 0.126)
+      box(p, thread, pt[0], pt[1], pt[2], 0.275, 0.056, 0.059, 0).rotation.y =
+        -a
+    }
+  }
+  for (const side of [-1, 1]) {
+    for (let j = 0; j < 4; j++) {
+      const a = side * (0.68 + j * 0.136)
+      const [x, y, z] = wrap(a, 2.53, 0.1)
+      box(p, leather, x, y, z, 0.27, 1.71, 0.16, 0.071).rotation.y = -a
+    }
+    const a = side * 0.51
+    line(
+      p,
+      leather,
+      0.067,
+      wrap(a, 1.41, 0.054),
+      wrap(a, 2.56, 0.091),
+      wrap(a, 3.64, 0.054),
+    )
+  }
+  for (let j = 0; j < 3; j++) {
+    const y = 1.99 + j * 0.522
+    line(
+      p,
+      leather,
+      0.086,
+      wrap(-0.33, y + 0.14, 0.079),
+      wrap(0, y - 0.09, 0.09),
+      wrap(0.33, y + 0.14, 0.079),
+    )
   }
   // A narrow wrist gap, then a soft uniform sleeve with asymmetric fold
   // stations. Keep the existing wrist origin and outer elbow length.
@@ -438,19 +517,32 @@ export function sleeve(p: Obj) {
     ],
     28,
   )
-  loft(
+  const folds = loft(
     p,
     cloth,
     [
-      [7.6, 3.96, 3.36],
-      [8.35, 4.15, 3.52],
-      [10.1, 4.21, 3.61],
-      [11.4, 4.31, 3.72, 0.12, -0.08],
-      [13.5, 4.85, 4.2, 0.04, 0.1],
-      [15.2, 4.65, 4.02, -0.18, 0.04],
-      [17.6, 5.2, 4.59, -0.22, 0.09],
+      [7.34, 3.88, 3.31],
+      [7.74, 4.05, 3.62],
+      [8.52, 4.15, 3.59],
+      [9.17, 4.26, 3.63],
+      [9.47, 4.35, 3.75],
+      [10.23, 4.27, 3.68],
+      [10.47, 4.16, 3.61],
+      [10.89, 4.45, 3.84, 0.12, -0.08],
+      [11.4, 4.7, 4.06, 0.12, -0.08],
+      [11.98, 4.56, 3.97, 0.05, 0.09],
+      [12.4, 4.44, 3.84, 0.04, 0.1],
+      [13.07, 4.89, 4.27, 0.04, 0.1],
+      [14.2, 4.71, 4.08, 0.04, 0.1],
+      [14.93, 4.55, 3.94, -0.09, 0.04],
+      [15.61, 4.91, 4.26, -0.18, 0.04],
+      [16.65, 5.24, 4.63, -0.16, 0.06],
+      [17.71, 5.14, 4.45, -0.22, 0.09],
+      [18.54, 5.03, 4.36, -0.16, 0.08],
       [19.9, 5.55, 4.98, 0.16],
-      [22.2, 5.37, 4.9, 0.3, -0.14],
+      [21.03, 5.39, 4.91, 0.29, -0.06],
+      [22.2, 5.25, 4.72, 0.3, -0.14],
+      [23.36, 5.68, 5.1, 0.17, -0.07],
       [24.7, 5.92, 5.43, 0.23],
       [27.2, 5.73, 5.39, 0.03, 0.14],
       [29.6, 6.24, 5.86, -0.1],
@@ -458,16 +550,35 @@ export function sleeve(p: Obj) {
     ],
     32,
     0.94,
-  )
+  ).geometry
+  // Bias the folds across the sleeve, offset under the inside elbow.
+  const pos = folds.attributes.position
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i),
+      y = pos.getY(i),
+      z = pos.getZ(i)
+    const a = Math.atan2(z, x)
+    const mask = Math.max(0, Math.min(1, (y - 8.5) * 0.49, (33 - y) * 0.23))
+    const offset =
+      mask * (0.93 * Math.sin(a + y * 0.25) + 0.38 * Math.cos(2 * a - y * 0.29))
+    const wrinkle =
+      mask *
+      (0.037 * Math.sin(a * 4 - y * 0.57) + 0.024 * Math.sin(7 * a + 0.32 * y))
+    pos.setXYZ(i, x * (1 + wrinkle), y + offset, z * (1 + wrinkle))
+  }
+  folds.computeVertexNormals()
   // Subtle double-fold cuff, rather than a hard segmented wrist cylinder.
   loft(
     p,
     cloth,
     [
-      [7.55, 3.99, 3.39],
-      [7.84, 4.18, 3.57],
-      [8.65, 4.2, 3.59],
-      [9.08, 4.11, 3.49],
+      [7.12, 3.85, 3.35],
+      [7.24, 4.01, 3.54],
+      [7.5, 4.07, 3.59],
+      [7.71, 4.15, 3.66],
+      [7.91, 4.08, 3.65],
+      [8.46, 4.27, 3.72],
+      [8.63, 4.18, 3.62],
     ],
     28,
   )
@@ -482,6 +593,79 @@ export function sleeve(p: Obj) {
       [s * 4.14, 24.7, 3.68],
       [s * 4.47, 29.6, 4.05],
       [s * 4.62, 33, 4.33],
+    )
+  }
+}
+
+// Palm cradling the swept, horizontal wrist of a sporting stock. The
+// finger pads wrap under the comb, independent of the vertical pistol fist.
+export function stockHand(p: Obj) {
+  const palm = group(p, 'palm')
+  along(
+    palm,
+    leather,
+    0,
+    [
+      [-2.9, 0.61, 1.08, 2.77, 0.2],
+      [-2.15, 1.23, 1.95, 2.94, 0.09],
+      [0.15, 1.73, 2.72, 3.21, -0.08],
+      [2.41, 1.82, 2.62, 3.4, -0.14],
+      [4.23, 1.56, 2.16, 3.74, -0.36],
+      [5.95, 1.5, 1.75, 4.14, -0.94],
+    ],
+    0.87,
+  )
+  // The thumb pad transitions continuously into the cuff below the comb.
+  along(
+    palm,
+    leather,
+    1.39,
+    [
+      [-1.19, 0.58, 0.67, 2.27],
+      [0.23, 1.39, 1.13, 2.26],
+      [1.83, 1.86, 1.51, 2.15],
+      [3.87, 1.61, 1.72, 2.98, 0.54],
+      [5.54, 1.26, 1.24, 3.81, 1.19],
+    ],
+    0.87,
+  )
+  // Thumb saddle across the back of the stock.
+  along(palm, leather, 2.05, [
+    [-1.6, 0.62, 0.51, 2.3],
+    [0, 1.49, 0.89, 2.05],
+    [2.35, 1.92, 1.12, 1.79],
+    [3.83, 1.17, 0.77, 2.24],
+  ])
+  finger(p, 'thumb', 1.09, [
+    [2.68, 1.51, 2.74],
+    [0.36, 2.32, 1.47],
+    [-1.95, 2.03, -0.57],
+    [-2.25, 1.39, -3.04],
+  ])
+  finger(p, 'digit0', 0.95, [
+    [2.94, 0.2, -1.96],
+    [2.25, -0.36, -5.52],
+    [0.63, -0.52, -7.39],
+    [-0.81, -0.43, -7.02],
+  ])
+  for (let i = 1; i < 4; i++) {
+    const z = (i - 2) * 1.99 - 0.28
+    finger(p, 'digit' + i, 1.1 - 0.05 * i, [
+      [3.27, -1.21, z],
+      [1.68, -2.62, z - 0.14],
+      [-0.98, -2.51, z - 0.24],
+      [-2.29, -0.61, z - 0.17],
+    ])
+    guard(palm, 4.29, -0.98, z, -1.95)
+  }
+  for (const z of [-1.44, 0.68, 2.62]) {
+    line(
+      palm,
+      rubber,
+      0.085,
+      [3.45, 1.74, z],
+      [4.58, 1.04, z + 0.12],
+      [4.92, -0.42, z + 0.23],
     )
   }
 }

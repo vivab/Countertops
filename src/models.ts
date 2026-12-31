@@ -1,7 +1,7 @@
+import { pairedPart, posePair, punch, slideTravel } from './paired-motion'
 import { prepareWeaponArt } from './weapon-finishes'
 import { pose } from './motion'
 import {
-  DUAL_LANE,
   makeArenaProp,
   makeHeldProp,
   type ArenaPropKind,
@@ -222,7 +222,7 @@ function propMicro() {
 }
 export async function kit() {
   const [{scene: root}] = await Promise.all([
-    new GLTFLoader().loadAsync(import.meta.env.BASE_URL + 'kit.glb?v=avatar08'),
+    new GLTFLoader().loadAsync(import.meta.env.BASE_URL + 'kit.glb?v=avatar11'),
     prepareWeaponArt(),
   ])
   const metal = finish('dark'),
@@ -429,14 +429,36 @@ function viewSurface(leather: boolean) {
         const second =
           Math.sin(x * 0.19 + Math.sin(y * 0.1) * 1.3) * Math.cos(y * 0.14)
         const pores = noise < -0.46 ? -5 : 0
+        const twill=Math.sin((x+y)*Math.PI/4)*Math.cos((x-y)*Math.PI/8)
         const val = leather
-          ? 215 + broad * 11 + second * 5 + noise * 18
-          : 239 + broad * 9 + second * 3 + noise * 12 + pores
+          ? 211 + broad * 9 + second * 8 + noise * 28 + twill*15
+          : 230 + broad * 8 + second * 3 + noise * 12 + pores
         const i = (y * 256 + x) * 4
         a.data.set([val, val, val, 255], i)
       }
     c.putImageData(a, 0, 0)
   }, 256)
+}
+// Filtered cloth relief. The two diagonal fibre directions alternate over
+// and under at the crossings. Mipmaps prevent shimmer on the fingertips.
+function wovenNormal() {
+  const size = 128
+  const pixels = new Uint8Array(size * size * 4)
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const u = ((x + y) * Math.PI) / 4,
+        v = ((x - y) * Math.PI) / 8
+      const a = 47 * Math.cos(u) * Math.cos(v),
+        b = 24 * Math.sin(u) * Math.sin(v)
+      pixels.set([128 + a - b, 128 + a + b, 239, 255], 4 * (x + y * size))
+    }
+  const tile = new T.DataTexture(pixels, size, size)
+  tile.generateMipmaps = true
+  tile.magFilter = T.LinearFilter
+  tile.minFilter = T.LinearMipmapLinearFilter
+  tile.wrapS = tile.wrapT = T.RepeatWrapping
+  tile.needsUpdate = true
+  return tile
 }
 export class View {
   scene = new T.Scene()
@@ -444,6 +466,7 @@ export class View {
   rig = new T.Group()
   pieces
   arms
+  private stockHand: T.Object3D
   private propId = ''
   private equippedArtKey = ''
   private holdingObjective = false
@@ -462,7 +485,13 @@ export class View {
       mag?: T.Object3D
       fresh?: T.Object3D
       home?: T.Vector3
-      twin?: T.Object3D
+      pair?: [ReturnType<typeof pairedPart>, ReturnType<typeof pairedPart>]
+      stockGrip?: boolean
+      pump?: T.Object3D
+      barrels?: T.Object3D
+      loads?: { shell: T.Object3D; seated: number }[]
+      feed?: T.Object3D
+      rounds?: T.Object3D
       support?: Point
       primary?: Point
       muzzleUncovered?: [number, number, number]
@@ -471,15 +500,28 @@ export class View {
       bolt?: T.Object3D
       trigger?: T.Object3D
       cylinder?: T.Object3D
-      twinBolt?: T.Object3D
-      twinMag?: T.Object3D
-      twinMagHome?: T.Vector3
     }
   >()
   private activeVariant: ReturnType<View['variants']['get']>
   private twinHand: T.Object3D | null = null
-  smokePoint = new V()
-  kick = 0
+  // Resolve the current firing hand even when the simulation emits a shot
+  // before the next render. The previous wrist can be on the opposite side.
+  private muzzle(w: Arsenal, point: T.Vector3) {
+    const v = this.activeVariant
+    if (!v) return point.set(0, 0, -45)
+    point.fromArray(
+      !w.silencer && v.muzzleUncovered ? v.muzzleUncovered : v.muzzle,
+    )
+    if (v.pair) {
+      const pivot = v.pair[w.lastHand === 'left' ? 1 : 0].pivot
+      point.applyQuaternion(pivot.quaternion).add(pivot.position)
+    }
+    if (v.barrels) point.x = w.mag.ammo % 2 ? 1.31 : -1.31
+    return point
+  }
+  smokePoint(w: Arsenal) {
+    return this.muzzle(w, new V()).applyMatrix4(this.rig.matrixWorld)
+  }
   lagX = 0
   lagY = 0
   team = -1
@@ -535,10 +577,13 @@ export class View {
         trigger: gun.getObjectByName('trigger'),
       }
     })
+    this.stockHand = make('stockHand')
+    this.rig.add(this.stockHand)
     this.arms = [make('sleeve'), make('sleeve')]
     const materials = new Map<T.Material, T.Material>()
     const skinDetail = viewSurface(false),
-      leatherDetail = viewSurface(true)
+      leatherDetail = viewSurface(true),
+      weave = wovenNormal()
     for (const root of [this.rig, ...this.arms])
       root.traverse((o) => {
         if (o instanceof T.Mesh) {
@@ -551,11 +596,20 @@ export class View {
             o.material.normalScale.setScalar(0.08)
           } else if (o.material.name === 'leather') {
             o.material.map = leatherDetail
-            o.material.roughness = 0.8
-            o.material.normalScale.setScalar(0.18)
+            o.material.roughness = 0.77
+            o.material.metalness = 0
+            o.material.normalMap = weave
+            o.material.normalScale.setScalar(0.58)
+          } else if (o.material.name === 'fabric') {
+            o.material.normalMap = weave
+            o.material.normalScale.setScalar(0.46)
+            o.material.roughness = 0.93
+          } else if (o.material.name === 'thread') {
+            o.material.color.set(0x736e61)
+            o.material.roughness = 0.85
           } else if (o.material.name === 'rubber') {
-            o.material.roughness = 0.84
-            o.material.normalScale.setScalar(0.18)
+            o.material.roughness = 0.64
+            o.material.normalScale.setScalar(0.34)
           }
         }
       })
@@ -594,13 +648,14 @@ export class View {
         // held-item instances; utility art and shared material tiles stay
         // alive. Cloned decorative components can share vertex buffers.
         for (const [key, variant] of this.variants) {
-          if (!key.startsWith('original-') || equipped.has(key.slice(9))) continue
+          if (!key.startsWith('original-') || equipped.has(key.slice(9)))
+            continue
           this.rig.remove(variant.gun)
           const unique = new Set<T.BufferGeometry>()
-          variant.gun.traverse(o => {
+          variant.gun.traverse((o) => {
             if (o instanceof T.Mesh) unique.add(o.geometry)
           })
-          unique.forEach(g => g.dispose())
+          unique.forEach((g) => g.dispose())
           this.variants.delete(key)
         }
       }
@@ -617,6 +672,7 @@ export class View {
           body: T.Group
           muzzle: Point
           support?: Point
+          stockGrip?: boolean
           primary?: Point
           muzzleUncovered?: Point
           magContact?: Point
@@ -625,8 +681,10 @@ export class View {
           : makeHeldProp(id)
         if (!prop) throw new Error('Missing original game art: ' + id)
         if (carried) prop.body.scale.setScalar(objective ? 55 : 44)
-        const mag = prop.body.getObjectByName('mag')
-        const fresh = mag?.clone(), home = mag?.position.clone()
+        const mag =
+          id === 'dualies' ? undefined : prop.body.getObjectByName('mag')
+        const fresh = mag?.clone(),
+          home = mag?.position.clone()
         if (fresh) {
           fresh.visible = false
           prop.body.add(fresh)
@@ -638,13 +696,35 @@ export class View {
           prop.body.updateMatrixWorld(true)
           const bounds = new T.Box3().setFromObject(mag)
           if (!bounds.isEmpty())
-            magContact = mag.worldToLocal(bounds.getCenter(new V())).toArray() as Point
+            magContact = mag
+              .worldToLocal(bounds.getCenter(new V()))
+              .toArray() as Point
         }
         variant = {
           gun: prop.body,
           muzzle: prop.muzzle,
-          mag, fresh, home,
-          twin: prop.body.getObjectByName('twin'),
+          mag,
+          fresh,
+          home,
+          stockGrip: prop.stockGrip,
+          pump: prop.body.getObjectByName('pump'),
+          barrels: prop.body.getObjectByName('barrels'),
+          loads:
+            id === 'sawedoff'
+              ? ['shell-left', 'shell-right'].map((name) => {
+                  const shell = prop.body.getObjectByName(name)!
+                  return { shell, seated: shell.position.z }
+                })
+              : undefined,
+          feed: prop.body.getObjectByName('shell-feed'),
+          rounds: prop.body.getObjectByName('speed-loader'),
+          pair:
+            id === 'dualies'
+              ? [
+                  pairedPart(prop.body.getObjectByName('lead')!),
+                  pairedPart(prop.body.getObjectByName('twin')!),
+                ]
+              : undefined,
           support: prop.support,
           primary: prop.primary,
           muzzleUncovered: prop.muzzleUncovered,
@@ -653,9 +733,6 @@ export class View {
           trigger: prop.body.getObjectByName('trigger'),
           bolt: prop.body.getObjectByName('bolt'),
           cylinder: prop.body.getObjectByName('cylinder'),
-          twinBolt: prop.body.getObjectByName('twin')?.getObjectByName('bolt'),
-          twinMag: prop.body.getObjectByName('twin')?.getObjectByName('mag'),
-          twinMagHome: prop.body.getObjectByName('twin')?.getObjectByName('mag')?.position.clone(),
         }
         this.variants.set(visualKey, variant)
       }
@@ -684,8 +761,11 @@ export class View {
     }
     if (this.twinHand) this.twinHand.visible = mirrored
     const base = this.pieces[i]
+    const stockGrip = !!variant?.stockGrip
+    this.stockHand.visible = stockGrip
+    if (stockGrip) base.r.visible = false
     const l = mirrored ? this.twinHand! : base.l,
-      r = base.r
+      r = stockGrip ? this.stockHand : base.r
     const mag = variant ? variant.mag : base.mag
     const fresh = variant ? variant.fresh : base.fresh
     const home = variant ? variant.home : base.home
@@ -716,6 +796,9 @@ export class View {
     } else if (
       a !== this.lastAction &&
       this.lastAction &&
+      // A completed action already ends in the idle pose. After a dropped
+      // frame, never blend an open hinge or a displaced magazine back in.
+      t < 1 &&
       this.lastProgress < 0.96
     ) {
       this.previousRigPosition.copy(this.rig.position)
@@ -741,37 +824,55 @@ export class View {
     this.landingBlend += (p.land - this.landingBlend) * (1 - Math.exp(-19 * dt))
     const bob = this.walkBlend,
       run = this.runBlend
-    const k = carried ? 0 : this.kick,
-      breath = Math.sin(time * 2.1) * (i === 0 ? 0.16 : i === 1 ? 0.19 : 0.24)
+    // Superimpose the short tail of the preceding shot. Rapid fire must
+    // never snap the prop to zero displacement on the next trigger tick.
+    const single = !carried && !blade && !dual
+    const impulse = single ? punch(w.since) : 0
+    const k = single ? impulse + punch(w.previousShot) : 0
+    const compact = w.gun.category === 'smgs'
+    const lift = stockGrip
+      ? 0.037
+      : compact
+        ? 0.015
+        : id === 'm249'
+          ? 0.016
+          : ak
+            ? 0.021
+            : id === 'deagle' || id === 'revolver'
+              ? 0.054
+              : 0.036
+    const travel = stockGrip ? 1.28 : compact ? 0.74 : ak ? 1 : 0.86
+    const breath =
+      Math.sin(time * 2.1) * (i === 0 ? 0.16 : i === 1 ? 0.19 : 0.24)
     const [x, y, z, rx, ry, rz] = objective
       ? [2, -9.5, -47, 0.5, -0.1, 0.02]
       : carried
         ? [13, -11.5, -35, 0.12, -0.16, -0.05]
-        : dual && (a === 'inspect' || a === 'reload' || a === 'draw')
-          ? // Paired art stays inside the same camera envelope in every
-            // clip, rather than borrowing a wide single-prop side roll.
-            [
-              14.4 - 0.65 * check - 0.4 * grip,
-              -6.1 + 1.65 * check - 2.0 * grip - 17 * draw,
-              -35.6 - 8.5 * check - 5.4 * grip + 3.5 * draw,
-              0.012 + 0.18 * check + 0.14 * grip + 0.34 * draw,
-              -0.025 + 0.13 * Math.sin(2 * Math.PI * t) * check + 0.08 * grip,
-              -0.048 + 0.07 * Math.sin(2 * Math.PI * t) * check + 0.07 * grip,
-            ]
+        : dual
+          ? [0, -6.8, -35.7, 0, 0, 0]
           : pose(w)
     const framing = fit?.framing ?? [0, 0, 0]
     // Leave room for both hands and the displaced decorative magazine in a
     // single-sidearm close-up. The entire visual rig stays together.
     const sidearmCloseup = i === 1 && !carried && !dual ? grip : 0
-    // The longer original M4A1 art needs room during the profile turn;
-    // keep the whole decorative silhouette and hands in the mobile image.
-    const longArtCloseup = id === 'm4a1' ? Math.max(check, grip * 0.55) : 0
+    // Move a long stock away from the screen edge as it turns broadside.
+    const longArtCloseup =
+      id === 'm4a1'
+        ? Math.max(check, grip * 0.55)
+        : id === 'ak47'
+          ? check * 1.47
+          : 0
     const frameBlend = 1 - 0.28 * Math.max(check, draw)
     const stride = Math.sin(p.phase)
     const pace = blade ? 1.26 : ak ? 0.62 : 0.87
     this.rig.position
       .set(
-        x + framing[0] * frameBlend + pace * stride * bob + this.lagX - 2.4 * sidearmCloseup - 3.8 * longArtCloseup,
+        x +
+          framing[0] * frameBlend +
+          pace * stride * bob +
+          this.lagX -
+          2.4 * sidearmCloseup -
+          3.8 * longArtCloseup,
         y +
           framing[1] * frameBlend +
           3.8 * sidearmCloseup +
@@ -779,20 +880,22 @@ export class View {
           breath -
           0.48 * bob * Math.cos(p.phase * 2) -
           run * (blade ? 2 : 1.6) +
-          k * 1.11 -
+          k * 0.22 -
           p.duck * 0.76 +
           this.landingBlend * 17 -
           p.vy * 0.31,
-        z + framing[2] * frameBlend + k * (ak ? 4.1 : 2.9) + run * (ak ? 2 : 4) - 8.5 * sidearmCloseup - 8.8 * longArtCloseup,
+        z +
+          framing[2] * frameBlend +
+          k * travel +
+          run * (ak ? 2 : 4) -
+          8.5 * sidearmCloseup -
+          8.8 * longArtCloseup,
       )
       .multiplyScalar(0.01)
     this.rig.rotation.set(
-      rx +
-        k * (ak ? 0.124 : 0.24) -
-        run * (blade ? 0.31 : ak ? 0.16 : 0.09) +
-        this.lagY,
+      rx + k * lift - run * (blade ? 0.31 : ak ? 0.16 : 0.09) + this.lagY,
       ry + run * (blade ? 0.22 : ak ? 0.19 : 0.06),
-      rz + pace * 0.046 * bob * stride + (ak ? -0.06 : 0.04) * k,
+      rz + pace * 0.046 * bob * stride + (ak ? 0 : 0.004) * k,
       'YXZ',
     )
     if (settle < 1) {
@@ -800,40 +903,87 @@ export class View {
       this.rig.quaternion.slerp(this.previousRigRotation, 1 - settle)
     }
     if (sil) sil.visible = w.silencer
-    if (trigger) trigger.rotation.x = -k * 0.28
-    if (bolt)
+    if (trigger) trigger.rotation.x = -impulse * 0.28
+    if (bolt && !dual) {
+      // A sidearm stays locked back until the replacement magazine seats.
+      const locked = !ak && w.mag.ammo === 0
+      bolt.position.z = locked
+        ? 3 * (load ? 1 - wave(t, 0.79, 0.87) : 1)
+        : slideTravel(w.since) * 3.2 + rack * wave(t, 0.81, 0.865) * 7
+    }
+    const cycle =
+      !load && !check
+        ? wave(w.since, 0.115, 0.29) - wave(w.since, 0.32, 0.49)
+        : 0
+    if (bolt && (id === 'awp' || id === 'scout')) {
+      const age = !load && !check ? w.since : 10
+      const lift = wave(age, 0.09, 0.19) - wave(age, 0.51, 0.63)
+      bolt.rotation.z = -0.49 * lift
       bolt.position.z =
-        (ak ? 0 : !w.mag.ammo && !load ? 3 : 0) +
-        (dual && w.lastHand === 'left' ? 0 : k * 3.2) +
-        rack * wave(t, 0.81, 0.865) * (ak ? 7 : 3)
-    if (variant?.twinBolt) {
-      variant.twinBolt.position.z = !w.mag.ammo && !load
-        ? 3 : (w.lastHand === 'left' ? k * 3.2 : 0) + rack * 3
+        6.9 *
+        (wave(age, 0.16, 0.31) -
+          wave(age, 0.36, 0.53) +
+          rack * wave(t, 0.81, 0.865))
+    }
+    if (variant?.pump) {
+      variant.pump.position.z = 5.3 * cycle
+      if (bolt) bolt.position.z = 5.1 * cycle + rack * 4.5
+    }
+    if (variant?.barrels) {
+      variant.barrels.rotation.x = load
+        ? -0.61 * (wave(t, 0.04, 0.31) - wave(t, 0.69, 0.91))
+        : 0
+      variant.loads?.forEach(({ shell, seated }, i) => {
+        const missing = w.mag.ammo <= i
+        const hasReplacement = w.mag.ammo + w.mag.reserve > i
+        const u = t - 0.032 * i
+        const lift =
+          load && missing ? wave(u, 0.17, 0.34) - wave(u, 0.49, 0.66) : 0
+        shell.visible =
+          !missing || (load && (u < 0.36 || (hasReplacement && u > 0.46)))
+        shell.position.z = seated + lift * (u < 0.4 ? 2.36 : 3.88)
+      })
+    }
+    if (variant?.feed) variant.feed.visible = false
+    if (variant?.rounds) {
+      const loose = load ? wave(t, 0.26, 0.38) - wave(t, 0.53, 0.68) : 0
+      variant.rounds.position.z = loose * 3.6
+      variant.rounds.visible = !load || t < 0.39 || t > 0.49
     }
     if (variant?.cylinder) {
-      const open = load ? wave(t, .12, .31) - wave(t, .73, .93) : 0
+      const open = load
+        ? wave(t, 0.12, 0.31) - wave(t, 0.73, 0.93)
+        : check * 0.74
       variant.cylinder.position.x = -3.76 * open
-      variant.cylinder.rotation.z = Math.PI * (
-        (load ? 2 * wave(t, .33, .71) : 0) - k / 3
-      )
+      variant.cylinder.rotation.z =
+        Math.PI * ((load ? 2 * wave(t, 0.33, 0.71) : 0) - k / 3)
     }
     if (mag && fresh && home) {
       for (const part of [mag, fresh]) {
         part.visible = part === mag ? !load || t < 0.48 : load && t >= 0.48
-        part.position
-          .copy(home)
-          .add(new V(-pull * (ak ? 6 : 3.8), -pull * (ak ? 25 : 17), pull * (ak ? 6 : 3)))
-        part.rotation.x = pull * (ak ? 0.61 : 0)
+        part.position.copy(home)
+        if (id === 'p90') {
+          // Slide the top magazine back under its bridge, lift clear, then
+          // arc it out to the support side. The glove uses this same path.
+          const lift = load ? wave(t, 0.29, 0.37) - wave(t, 0.54, 0.64) : 0
+          const arc = load ? wave(t, 0.32, 0.46) - wave(t, 0.51, 0.6) : 0
+          const back = load ? wave(t, 0.25, 0.34) - wave(t, 0.59, 0.69) : 0
+          part.position.add(
+            new V(-17 * arc, 6 * lift - 13 * arc, 14 * back - 10 * arc),
+          )
+          part.rotation.x = 0.18 * lift - 0.73 * arc
+        } else {
+          const rear = id === 'famas'
+          part.position.add(
+            new V(
+              -pull * (rear ? 13 : ak ? 6 : 3.8),
+              -pull * (ak ? 25 : 17),
+              pull * (rear ? -4 : ak ? 6 : 3),
+            ),
+          )
+          part.rotation.x = pull * (rear ? 0.13 : ak ? 0.61 : 0)
+        }
       }
-    }
-    if (dual && variant?.twinMag && variant.twinMagHome) {
-      // A paired visual reload follows the existing action clock, keeping
-      // both mirrored fists attached to their own art throughout.
-      const offset = load ? wave(t, 0.21, 0.42) - wave(t, 0.52, 0.73) : 0
-      variant.twinMag.position
-        .copy(variant.twinMagHome)
-        .add(new V(4 * offset, -18 * offset, 3 * offset))
-      variant.twinMag.rotation.x = 0.24 * offset
     }
     const anchors = grips[i]
     r.rotation.set(...(fit?.rightTilt ?? [0, 0, 0]))
@@ -846,7 +996,9 @@ export class View {
     if (variant && ak && !variant.support)
       l.position.z = Math.max(l.position.z, variant.muzzle[2] * 0.53)
     if (variant?.primary && !variant.support && i === 1 && !dual)
-      l.position.add(new V(...variant.primary).sub(new V().fromArray(anchors.right)))
+      l.position.add(
+        new V(...variant.primary).sub(new V().fromArray(anchors.right)),
+      )
     if (fit) {
       r.position.add(new V(...fit.right))
       l.position.add(new V(...fit.left))
@@ -854,28 +1006,20 @@ export class View {
       if (i === 1 && !dual) l.position.add(new V(...fit.right))
     }
     const restSupport = l.position.clone()
-    if (dual) {
-      const left = w.lastHand === 'left' ? k : 0
-      const lift = load ? Math.sin(Math.PI * t) : 0
-      const offX = DUAL_LANE - lift * 1.8
-      variant!.twin!.position.set(
-        offX,
-        -0.8 - lift * 1.35,
-        1 + left * 1.8 + lift * 2,
-      )
-      variant!.twin!.rotation.set(
-        0.06 * grip,
-        -0.2 * check * Math.sin(Math.PI * t) + 0.05 * grip,
-        -0.12 * check - 0.085 * grip,
-      )
-      // The mirrored palm uses exactly the animated twin's local transform.
-      // Independent decorative movement never separates palm and prop.
-      l.position
-        .copy(r.position)
-        .applyQuaternion(variant!.twin!.quaternion)
-        .add(variant!.twin!.position)
+    if (dual && variant?.pair) {
+      l.position.copy(r.position)
       l.rotation.set(r.rotation.x, -r.rotation.y, -r.rotation.z)
-      l.quaternion.premultiply(variant!.twin!.quaternion)
+      posePair(variant.pair[0], r, w, false, time, settle)
+      posePair(variant.pair[1], l, w, true, time, settle)
+    }
+    if (variant?.pump) l.position.z += variant.pump.position.z
+    if (variant?.barrels) {
+      const hinge = variant.barrels
+      l.position
+        .sub(hinge.position)
+        .applyQuaternion(hinge.quaternion)
+        .add(hinge.position)
+      l.quaternion.premultiply(hinge.quaternion)
     }
     const inverse = this.rig.quaternion.clone().invert()
     const toRig = (point: T.Vector3) =>
@@ -923,14 +1067,18 @@ export class View {
         // The support palm follows the existing animated decorative part
         // using its own contact point, instead of an unrelated common offset.
         l.position.lerp(target, grip)
-        l.position.x -= Math.sin(grip * Math.PI) * (ak ? 3.5 : 2.2)
+        const reachArc = Math.sin(grip * Math.PI)
+        const top = id === 'p90'
+        l.position.x -= reachArc * (top || id === 'famas' ? 10 : ak ? 3.5 : 2.2)
+        if (top) l.position.y += reachArc * 4.8
         // After the part returns, the off hand settles on the annotated
         // resting point. No reaching through the original art mesh.
         l.position.lerp(restSupport, rack * 0.72)
         l.rotation.set(
-          fit.leftTilt[0] + (ak ? 1.32 : -0.24) * grip * (1 - rack),
-          fit.leftTilt[1] + (ak ? -0.4 : 0) * grip * (1 - rack),
-          fit.leftTilt[2] + (ak ? 0.37 : 0.2) * grip * (1 - rack),
+          fit.leftTilt[0] +
+            (top ? mag.rotation.x : ak ? 1.32 : -0.24) * grip * (1 - rack),
+          fit.leftTilt[1] + (top ? 0 : ak ? -0.4 : 0) * grip * (1 - rack),
+          fit.leftTilt[2] + (top ? -2.64 : ak ? 0.37 : 0.2) * grip * (1 - rack),
         )
       } else {
         const target = new V(...(ak ? [0, -8, -1.6] : [0, -8.7, 1.2]))
@@ -953,6 +1101,42 @@ export class View {
           ak ? grip * 0.32 : 0.13 * grip,
         )
       }
+    } else if (load && variant?.barrels) {
+      // Hold the fore-end as the hinge opens. Reach across the open
+      // breech only while seating the two replacements.
+      const press = wave(t, 0.46, 0.54) - wave(t, 0.64, 0.75)
+      l.position.lerp(new V(-3, 4.7, -5.27), press)
+      l.position.x -= 5.79 * Math.sin(press * Math.PI)
+      l.rotation.x -= 0.62 * press
+      l.rotation.z += 0.52 * press
+    } else if (load && variant?.feed) {
+      const reach = wave(t, 0.04, 0.19) - wave(t, 0.78, 0.96)
+      const phase = w.feedProgress(),
+        u = phase % 1
+      const push = wave(u, 0.11, 0.73) - wave(u, 0.78, 1)
+      const shell = variant.feed
+      shell.visible = phase > 0 && u > 0.04 && u < 0.76
+      shell.position.set(
+        -2.51 + 2.51 * push,
+        -6.84 + 5.25 * push,
+        -6.64 - 6.72 * push,
+      )
+      shell.rotation.x = -0.26 * (1 - push)
+      shell.rotation.y = 0.23 * (1 - push)
+      l.position.lerp(
+        new V(-2.91 + 1.66 * push, -7.75 + 4.19 * push, -8.25 - 5.31 * push),
+        reach,
+      )
+      l.position.x -= 4 * Math.sin(reach * Math.PI)
+      l.rotation.set(0.17 * reach, -0.24 * reach, (0.55 - 0.33 * push) * reach)
+    } else if (load && variant?.rounds) {
+      const take = wave(t, 0.24, 0.34) - wave(t, 0.39, 0.45)
+      const insert = wave(t, 0.42, 0.51) - wave(t, 0.69, 0.78)
+      const reach = take + insert
+      l.position.lerp(new V(-5.3, -1.47, variant.rounds.position.z - 1), reach)
+      l.position.y -= 4.45 * Math.sin(reach * Math.PI)
+      l.position.x -= 3.9 * Math.sin(reach * Math.PI)
+      l.rotation.z += 0.86 * reach
     } else if (load && variant) {
       // Generic animation for models without a detachable arcade token.
       l.position.x -= (fit ? 1.25 : 2.4) * Math.sin(Math.PI * t)
@@ -966,7 +1150,7 @@ export class View {
       // Inspect from one hand: release the support glove toward the edge in
       // camera space, rather than the rotating prop space (which used to
       // sweep a stray thumb across the bottom of the display).
-      const retraction = Math.max(wave(loose, 0.10, 0.55), draw)
+      const retraction = Math.max(wave(loose, 0.1, 0.55), draw)
       l.position.lerp(toRig(new V(-13.5, -42, -24)), retraction)
       l.rotation.z += retraction * 0.38
       l.rotation.x += retraction * 0.15
@@ -983,7 +1167,11 @@ export class View {
     }
     for (const [j, h] of [l, r].entries()) {
       const handAnchor =
-        j === 0 && !mirrored ? anchors.support : anchors.trigger
+        j === 0 && !mirrored
+          ? anchors.support
+          : stockGrip
+            ? [4.1, -0.96, 5.51]
+            : anchors.trigger
       const wrist = new V()
         .fromArray(handAnchor)
         .multiply(h.scale)
@@ -1026,7 +1214,8 @@ export class View {
           j === 0 && !dual
             ? -0.44 * Math.sin(grip * Math.PI)
             : f === 0
-              ? k * 0.28
+              ? (dual ? punch(j === 0 ? w.sinceLeft : w.sinceRight) : impulse) *
+                0.28
               : (fit?.fingerCurl ?? 0)
         joint.rotation.x =
           blade && !j
@@ -1034,21 +1223,22 @@ export class View {
             : 0
       }
     }
-    this.flash.position.set(0, ak ? 0 : 0.66, ak ? -65 : w.silencer ? -33 : -18)
-    if (variant)
-      this.flash.position.fromArray(
-        !w.silencer && variant.muzzleUncovered
-          ? variant.muzzleUncovered
-          : variant.muzzle,
-      )
-    if (dual && w.lastHand === 'left')
-      this.flash.position.add(variant!.twin!.position)
+    this.muzzle(w, this.flash.position)
     this.flare.position.copy(this.flash.position)
-    this.flare.visible = k > 0.63 && !blade
-    this.flash.intensity = this.flare.visible ? 220 * k : 0
-    this.flare.scale.setScalar(id === 'usp' && w.silencer ? 5 : 21 * k)
+    const flash = 1 - wave(w.since, 0.014, 0.052)
+    this.flare.visible = flash > 0 && !blade && !carried
+    const suppressed =
+      (id === 'usp' && w.silencer) || id === 'm4a1' || id === 'mac10'
+    const flashSize = suppressed
+      ? 5
+      : w.gun.category === 'shotguns'
+        ? 17
+        : i === 1 || compact
+          ? 10
+          : 14
+    this.flash.intensity = this.flare.visible ? flashSize * 5.2 * flash : 0
+    this.flare.scale.setScalar(flashSize * flash)
     this.rig.updateMatrixWorld()
-    this.smokePoint.copy(this.flash.position).applyMatrix4(this.rig.matrixWorld)
     if (this.team === team) return
     this.team = team
     this.scene.traverse((o) => {

@@ -451,7 +451,7 @@ async function mobile() {
   else await openHomeTraining('ct')
   const grenadesFirst = process.env.QA072_GRENADE_FIRST === '1'
   if (!grenadesFirst) {
-    let primary = 'm4'
+    let primary = 'ak47'
     if (process.env.QA072_RESUME === '1') {
       // Repeated verification may skip expensive asset switches already
       // observed in this exact build, but still verifies both remaining
@@ -563,7 +563,7 @@ async function mobile() {
     await tapSelect(WEAPON, '1')
     await awaitAsset('usp')
     await checkCancel(WEAPON, '0')
-    await simultaneous(WEAPON, '0', 'm4')
+    await simultaneous(WEAPON, '0', 'ak47')
     await tapSelect(WEAPON, '2', 'weapon-wheel-568')
     await awaitAsset('knife-ct')
   }
@@ -787,7 +787,7 @@ async function desktop() {
   await wait('#loading', false)
   await tick(8)
   for (const [key, id] of [
-    ['1', 'm4'],
+    ['1', 'ak47'],
     ['2', 'usp'],
     ['3', 'knife-ct'],
   ]) {

@@ -24,6 +24,18 @@ export const finishes = [
   finish('glass', 0.32, 0.14, 0),
   finish('walnut', 0.02, 0.72, 0.53),
 ]
+// Tinted moulded parts have a narrow matte response. Keep the scanned
+// microstructure without turning highlights into large glossy blotches.
+const polymer = finishes[0]
+polymer.color.setRGB(0.86, 0.99, 1.03)
+polymer.onBeforeCompile = (shader) => {
+  const section = '#include <roughnessmap_fragment>'
+  shader.fragmentShader = shader.fragmentShader.replace(
+    section,
+    section + '\nroughnessFactor = 0.51 + 0.32 * roughnessFactor;',
+  )
+}
+
 let lighting: Record<string, string> = {}
 let ready: Promise<void> | undefined
 export function prepareWeaponArt() {
@@ -43,7 +55,7 @@ async function load() {
     return t
   }
   await Promise.all([
-    fetch(root + 'gear-ao.json?v=010')
+    fetch(root + 'gear-ao.json?v=011')
       .then(async (response) => {
         if (response.ok) lighting = await response.json()
       })

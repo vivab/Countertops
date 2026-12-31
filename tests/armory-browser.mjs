@@ -22,7 +22,7 @@ const page = await browser.newPage({
   deviceScaleFactor: 1,
   viewport: { width: 844, height: 390 },
 })
-page.setDefaultTimeout(15000)
+page.setDefaultTimeout(Number(process.env.QASR_TIMEOUT || 15000))
 const errors = []
 page.on('pageerror', (e) => errors.push(String(e)))
 page.on('crash', () => errors.push('Page crashed'))
@@ -147,7 +147,10 @@ const checkFire = async (max) => {
 }
 try {
   await home('match', 'ct')
-  await open('rifles')
+  await open('quick')
+  assert.equal(await $('#buy-rifle').getAttribute('data-buy'), 'ak47')
+  await tap('#shop-cat-rifles')
+  assert.ok(await $('#armory-grid [data-buy="ak47"]').isEnabled())
   assert.ok((await $('#armory-grid [data-buy="akr12"]').count()) === 0)
   assert.ok(await $('#armory-grid [data-buy="m4a1"]').isDisabled())
   await choose('famas')
@@ -162,7 +165,10 @@ try {
     'PASS CT-only rifle purchase and CT knife on the real classic HUD',
   )
   await home('match', 't')
-  await open('rifles')
+  await open('quick')
+  assert.equal(await $('#buy-rifle').getAttribute('data-buy'), 'ak47')
+  await tap('#shop-cat-rifles')
+  assert.ok(await $('#armory-grid [data-buy="ak47"]').isEnabled())
   assert.equal(await $('#armory-grid [data-buy="famas"]').count(), 0)
   await choose('galil')
   await cap('t-galil')
@@ -200,6 +206,8 @@ try {
     'PASS CT helmet $400 + vest $600 paid exactly $1000; kit blocked on insufficient funds.',
   )
   await home('training', 'ct')
+  await tick(5)
+  assert.equal(await $('#game').getAttribute('data-weapon-id'), 'ak47')
   await open('snipers', true)
   await cap('snipers')
   await choose('scout')
@@ -228,6 +236,14 @@ try {
   await choose('dualies')
   await cap('dual-pistols')
   await checkFire(24)
+  await holdFire()
+  assert.ok(
+    Number(await read('#rounds')) < 22,
+    'dual pistols alternate while held',
+  )
+  await tap('#reload')
+  await tick(28)
+  assert.equal(Number(await read('#rounds')), 24)
   await open('shotguns', true)
   const pricesAndNames = await $('#armory-grid [data-buy]').evaluateAll((xs) =>
     xs.map((x) => x.dataset.buy),
@@ -261,6 +277,24 @@ try {
   await tick(18)
   await cap('smoke')
   assert.ok(!(await $('#utility-belt').isVisible()))
+  for (const [weapon, expected] of [
+    ['dualies', 'dualies'],
+    ['akr12', 'ak47'],
+  ]) {
+    const link = new URL(base)
+    link.searchParams.set('mode', 'training')
+    link.searchParams.set('team', 'ct')
+    link.searchParams.set('weapon', weapon)
+    await page.goto(link.href)
+    await ready()
+    await tick(5)
+    assert.equal(await $('#game').getAttribute('data-weapon-id'), expected)
+    assert.equal(
+      Number(await read('#rounds')),
+      expected === 'dualies' ? 24 : 30,
+    )
+  }
+  console.log('PASS direct training link and invalid-team fallback')
   assert.deepEqual(errors, [])
   console.log(
     'PASS free mobile armory: scope, dual pistols, SPAS, M249 and MP7 equip, fire and reload; no page errors.',

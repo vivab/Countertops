@@ -5,7 +5,7 @@ import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { ak, usp, knife } from './weapons'
 import { batch, group } from './mesh'
-import { hand, sleeve } from './hands'
+import { hand, sleeve, stockHand } from './hands'
 import { actor } from './actor'
 Object.assign(globalThis, {
   FileReader: class {
@@ -37,6 +37,7 @@ for (const model of [...scene.children]) {
     target.add(new T.Mesh(g.applyMatrix4(o.matrixWorld), o.material))
   })
 }
+stockHand(group(scene, 'stockHand'))
 sleeve(group(scene, 'sleeve'))
 actor(group(scene, 'ct'), true)
 actor(group(scene, 't'), false)

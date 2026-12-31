@@ -186,6 +186,7 @@ test('GLB skeleton, headshot, ragdoll and reset', async () => {
     'right1',
     'left2',
     'right2',
+    'stockHand',
   ]) {
     const hand = scene.getObjectByName(name)!
     assert.ok(hand.getObjectByName('thumb2'))

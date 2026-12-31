@@ -1,3 +1,4 @@
+import { cone, Recoil } from './ballistics'
 import R from '@dimforge/rapier3d-compat'
 import {
   DEFAULT_LOADOUT,
@@ -11,10 +12,6 @@ export const clamp = (n: number, min = 0, max = 1) =>
   Math.max(min, Math.min(max, n))
 // Compatibility: indices 0/1/2 mean primary, sidearm and team knife.
 export const guns = DEFAULT_LOADOUT
-const pattern = [
-  0, -1, 1, 2, -1, -2, -3, -3, -2, 1, 3, 4, 5, 4, 4, 3, 1, -2, -4, -5, -5, -4,
-  -3, -2, 1, 3, 4, 4, 2, -1,
-]
 export class Arsenal {
   slot = 0
   // The slot count never grows: buying a new weapon replaces the occupant
@@ -27,14 +24,48 @@ export class Arsenal {
   heat = 0
   chain = 0
   since = 10
+  previousShot = 10
+  sinceLeft = 10
+  sinceRight = 10
+  readonly recoil = new Recoil()
+  private clearBurst() {
+    this.heat = this.chain = 0
+    this.since = this.previousShot = this.sinceLeft = this.sinceRight = 10
+    this.recoil.reset()
+  }
   mags = guns.map((g) => ({ ammo: g.capacity, reserve: g.reserve }))
   action = 'draw'
   duration = 0.45
   elapsed = 0
   empty = false
+  private feedCount = 0
+  // One unit of this clock is one hand movement. The total is fixed on
+  // reload entry, even as the rounds physically seated change the HUD.
+  feedProgress(t = this.progress) {
+    return this.feedCount * clamp((t - 0.19) / 0.59)
+  }
+  // With an odd number of rounds the left magazine holds one extra.
+  // Leave a full wrist in its idle pose and never release an empty slide
+  // if there is only one round in reserve for the opposite magazine.
+  pairProgress(progress: number, left: boolean) {
+    const { ammo, reserve } = this.mag
+    const total = Math.min(this.gun.capacity, ammo + reserve)
+    const replacement = (side: boolean) =>
+      Math.floor((total + Number(side)) / 2) >
+      Math.floor((ammo + Number(side)) / 2)
+    if (!replacement(left)) return 0
+    if (!replacement(!left)) return clamp((progress - 0.1) / 0.8)
+    return clamp((progress - (left ? 0.35 : 0.02)) / 0.62)
+  }
   strike = 0
   get gun() {
     return this.loadout[this.slot]
+  }
+  get manualCycle() {
+    return (
+      this.gun.mode === 'bolt' ||
+      (this.gun.mode === 'pump' && this.gun.id !== 'sawedoff')
+    )
   }
   get mag() {
     return this.mags[this.slot]
@@ -44,6 +75,12 @@ export class Arsenal {
   }
   start(action: string, duration: number) {
     this.action = action
+    this.feedCount =
+      action === 'reload' &&
+      this.gun.category === 'shotguns' &&
+      this.gun.id !== 'sawedoff'
+        ? Math.min(this.mag.reserve, this.gun.capacity - this.mag.ammo)
+        : 0
     this.duration = duration
     this.elapsed = 0
   }
@@ -53,7 +90,8 @@ export class Arsenal {
     this.loadout[def.slot] = def
     this.mags[def.slot] = { ammo: def.capacity, reserve: def.reserve }
     this.slot = def.slot
-    this.heat = this.chain = this.cooldown = 0
+    this.cooldown = 0
+    this.clearBurst()
     this.empty = false
     this.lastHand = 'right'
     this.start('draw', 0.39)
@@ -66,7 +104,7 @@ export class Arsenal {
     if (!Number.isInteger(i) || i < 0 || i > 2 || i === this.slot) return
     this.slot = i
     this.start('draw', 0.39)
-    this.heat = this.chain = 0
+    this.clearBurst()
   }
   reload() {
     if (!this.action && this.mag.reserve && this.mag.ammo < this.gun.capacity) {
@@ -76,17 +114,52 @@ export class Arsenal {
   }
   tick(dt: number, cue: (name: string) => void) {
     this.cooldown = Math.max(0, this.cooldown - dt)
+    this.previousShot += dt
+    if (this.manualCycle && this.since < 0.245 && this.since + dt >= 0.245)
+      cue('cycle')
     this.since += dt
-    if (this.since > 0.14) this.heat = Math.max(0, this.heat - 3 * dt)
+    this.sinceLeft += dt
+    this.sinceRight += dt
+    this.recoil.advance(dt, this.since)
+    // Keep rapid sidearm taps in the same accuracy burst.
+    const delay = Math.min(0.38, Math.max(0.15, this.gun.interval + 0.025))
+    const cooling = clamp(this.since - delay, 0, dt)
+    this.heat = Math.max(0, this.heat - 1.95 * cooling)
     if (this.since > 0.46) this.chain = 0
     const prev = this.progress
     this.elapsed += dt
     if (this.duration - this.elapsed < 1e-8) this.elapsed = this.duration
     if (this.action === 'reload') {
-      if (prev < 0.26 && this.progress >= 0.26) cue('out')
-      if (prev < 0.69 && this.progress >= 0.69) cue('in')
-      if (this.empty && prev < 0.87 && this.progress >= 0.87) cue('bolt')
-      if (this.progress >= 1) {
+      if (this.gun.id === 'dualies') {
+        for (const left of [false, true]) {
+          const from = this.pairProgress(prev, left),
+            to = this.pairProgress(this.progress, left)
+          if (from < 0.12 && to >= 0.12) cue('out')
+          if (from < 0.74 && to >= 0.74) cue('in')
+          if (this.mag.ammo < (left ? 1 : 2) && from < 0.85 && to >= 0.85)
+            cue('bolt')
+        }
+      } else if (this.feedCount) {
+        const inserted = (t: number) => Math.floor(this.feedProgress(t) + 0.25)
+        // Catch up all inserts on a slow frame, retaining already seated
+        // rounds if the player switches weapons during the animation.
+        const n = Math.min(
+          inserted(this.progress) - inserted(prev),
+          this.mag.reserve,
+          this.gun.capacity - this.mag.ammo,
+        )
+        for (let i = 0; i < n; i++) {
+          this.mag.ammo++
+          this.mag.reserve--
+          cue('in')
+        }
+        if (this.empty && prev < 0.87 && this.progress >= 0.87) cue('bolt')
+      } else {
+        if (prev < 0.26 && this.progress >= 0.26) cue('out')
+        if (prev < 0.69 && this.progress >= 0.69) cue('in')
+        if (this.empty && prev < 0.87 && this.progress >= 0.87) cue('bolt')
+      }
+      if (!this.feedCount && this.progress >= 1) {
         const n = Math.min(this.mag.reserve, this.gun.capacity - this.mag.ammo)
         this.mag.ammo += n
         this.mag.reserve -= n
@@ -95,14 +168,9 @@ export class Arsenal {
     if (this.progress >= 1) this.action = ''
   }
   spread(speed: number, duck: number, ground: boolean) {
-    return (
-      (0.00065 + this.heat * 0.034 + speed * 0.004) *
-        this.gun.accuracy *
-        (1 - 0.42 * duck) +
-      (ground ? 0 : 0.085)
-    )
+    return cone(this.gun, this.heat, speed, duck, ground)
   }
-  fire(heavy = false) {
+  fire(heavy = false, duck = 0) {
     if (this.action === 'inspect') this.action = ''
     if (this.action || this.cooldown > 1e-6) return
     const blade = this.gun.mode === 'melee'
@@ -121,7 +189,10 @@ export class Arsenal {
       this.mag.ammo--
     }
     this.cooldown = heavy ? 0.85 : this.gun.interval
-    const n = this.chain++ % 30
+    const n = this.chain++
+    if (this.lastHand === 'left') this.sinceLeft = 0
+    else this.sinceRight = 0
+    this.previousShot = this.since
     this.since = 0
     this.heat = clamp(this.heat + this.gun.heat)
     if (blade) {
@@ -133,8 +204,9 @@ export class Arsenal {
       reach: heavy ? 1.65 : this.gun.reach,
       pellets: this.gun.pellets,
       pelletSpread: this.gun.pelletSpread,
-      pitch: blade ? 0 : this.slot ? 0.009 : n < 7 ? 0.023 : 0.012,
-      yaw: blade ? 0 : this.slot ? 0.001 : pattern[n] * 0.004,
+      pitchOffset: this.recoil.pitch,
+      yawOffset: this.recoil.yaw,
+      ...this.recoil.impulse(this.gun, n, this.lastHand === 'left', duck),
     }
   }
 }

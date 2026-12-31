@@ -101,8 +101,8 @@ assert.equal(await page.locator('#alt').isVisible(), true)
 await touch('touchStart', [{ ...fire, id: 0 }])
 await run(4)
 await touch('touchEnd', [])
-// Semi-automatic sidearms now fire one shot per distinct press.
-assert.equal(await page.locator('#rounds').textContent(), '11')
+// The USP repeats more slowly than a rifle.
+assert.ok([9, 10].includes(Number(await page.locator('#rounds').textContent())))
 await run(4, 'Digit3', 'knife')
 assert.match(await page.locator('#name').textContent(), /НОЖ/i)
 assert.equal(await page.locator('#reload').getAttribute('data-icon'), 'inspect')
