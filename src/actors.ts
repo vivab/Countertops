@@ -1,4 +1,5 @@
 import { grips } from './grips'
+import type { WeaponDef } from './weapon-catalog'
 import * as T from 'three'
 import R from '@dimforge/rapier3d-compat'
 import { V, type Kit } from './models'
@@ -151,6 +152,16 @@ export class Actor {
   hp = 100
   hurt = 0
   weapon: number
+  private magazineHome = -1
+  private slideHome = 0
+  private reloadBlend = 0
+  private aimPitch = 0
+  private flash?: T.Mesh
+  private static flashGeo = new T.OctahedronGeometry(1, 0)
+  private static flashLight = new T.MeshBasicMaterial({
+    color: 0xffdd98,
+    toneMapped: false,
+  })
   hands: T.Object3D[] = []
   gun: T.Object3D
   private motionTime?: number
@@ -161,10 +172,10 @@ export class Actor {
   private strideSwing = 0
   private strideLean = 0
   constructor(
-    make: Kit,
+    private make: Kit,
     scene: T.Scene,
     public world: R.World,
-    ct: boolean,
+    private ct: boolean,
     public x: number,
     public z: number,
     public local = false,
@@ -176,6 +187,7 @@ export class Actor {
     this.gun = make(ct ? 'gun1' : 'gun0')
     this.node('spine').add(this.gun)
     this.weapon = ct ? 1 : 0
+    this.magazineHome = ct ? -2 : -1
     if (!local) {
       this.hands = ['right', 'left'].map((side) =>
         make('grip' + side + this.weapon),
@@ -234,6 +246,39 @@ export class Actor {
       if (n) this.nodeCache.set(name, n)
     }
     return n!
+  }
+  equipBot(gun: WeaponDef) {
+    if (this.local || this.hp <= 0) return
+    this.reloadBlend = 0
+    this.aimPitch = 0
+    const name = 'npc_' + gun.id
+    if (this.gun.name === name) return
+    const replacement = this.make(name)
+    this.gun.removeFromParent()
+    this.gun = replacement
+    this.weapon = gun.slot
+    this.hands = ['right', 'left'].map((side) =>
+      this.make('grip' + side + this.weapon),
+    )
+    this.gun.add(...this.hands)
+    this.gun.traverse((o) => {
+      if (o instanceof T.Mesh) o.castShadow = true
+    })
+    this.magazineHome = this.gun.getObjectByName('mag')!.position.y
+    this.slideHome = this.gun.getObjectByName('bolt')!.position.z
+    this.flash = new T.Mesh(Actor.flashGeo, Actor.flashLight)
+    this.flash.position.fromArray(this.gun.userData.muzzle)
+    this.flash.position.z -= 2
+    this.flash.scale.set(1.6, 1.6, 4)
+    this.flash.visible = false
+    this.gun.add(this.flash)
+    this.node('spine').add(this.gun)
+    this.pose(0)
+  }
+  aimAt(dt: number, pitch: number, reloadProgress: number) {
+    this.aimPitch +=
+      (clamp(pitch, -0.52, 0.52) - this.aimPitch) * (1 - Math.exp(-dt * 12))
+    this.reloadBlend = Math.sin(Math.PI * reloadProgress) ** 2
   }
   enableBodyCollision() {
     if (this.local || this.bodyCollider) return
@@ -463,8 +508,10 @@ export class Actor {
     // Body mass follows foot contacts with smoothly damped follow-through.
     // Avoid snapping the torso to its stationary pose when the last step lands.
     const blend = 1 - Math.exp(-dt * 11)
-    this.strideSwing += (frame.speed * Math.sin(frame.phase) - this.strideSwing) * blend
-    this.strideLean += ((-0.043 * frame.lateral - 0.026 * frame.turning) - this.strideLean) * blend
+    this.strideSwing +=
+      (frame.speed * Math.sin(frame.phase) - this.strideSwing) * blend
+    this.strideLean +=
+      (-0.043 * frame.lateral - 0.026 * frame.turning - this.strideLean) * blend
     this.pose(
       time,
       frame.speed,
@@ -516,7 +563,9 @@ export class Actor {
       // Airborne ankle rolls gently after toe-off, then straightens for the
       // next contact. A planted foot stays level; its IK is unchanged.
       const swing = frame.phase % Math.PI
-      const toe = foot.planted ? 0 : -0.15 * Math.sin(swing) * Math.cos(swing)
+      const toe = foot.planted
+        ? 0
+        : (0.13 + frame.speed * 0.42) * Math.sin(swing) * Math.cos(swing)
       boot.rotation.set(toe, foot.yaw - yaw, 0)
       boot.quaternion.premultiply(inverse)
     }
@@ -550,17 +599,20 @@ export class Actor {
         this.hurt * 0.3 +
         (this.local ? 0 : air * 0.12 + duck * 0.18) +
         (contacts ? walk * 0.095 * (1 - aim * 0.6) : 0),
-      contacts
-        ? 0.055 + this.strideSwing * 0.10 * (1 - aim * 0.65)
-        : 0.14,
+      contacts ? 0.055 + this.strideSwing * 0.1 * (1 - aim * 0.65) : 0.14,
       0.013 * idle + (contacts ? this.strideLean : 0),
     )
-    head.rotation.set(-torso.rotation.x + 0.045, -0.07 - (contacts ? this.strideSwing * 0.035 : 0), -torso.rotation.z * 0.72)
+    head.rotation.set(
+      -torso.rotation.x + 0.045,
+      -0.07 - (contacts ? this.strideSwing * 0.035 : 0),
+      -torso.rotation.z * 0.72,
+    )
     head.position.x = -0.6
     const pistol = this.weapon === 1
     const cycle = (time + (pistol ? 4 : 0)) % 10
-    const reload =
-      !contacts && cycle >= 6 && cycle <= 8
+    const reload = contacts
+      ? this.reloadBlend
+      : cycle >= 6 && cycle <= 8
         ? Math.sin(((cycle - 6) * Math.PI) / 2) ** 2
         : 0
     const shot = contacts
@@ -584,29 +636,38 @@ export class Actor {
         (contacts ? (1 - aim) * 3 : 0),
     )
     const magazine = this.gun.getObjectByName('mag')!
-    magazine.position.y = (pistol ? -2 : -1) - pull * 15
-    this.gun.getObjectByName('bolt')!.position.z = shot * 3.6
+    const topFeed = this.gun.name === 'npc_p90'
+    magazine.position.y = this.magazineHome + pull * (topFeed ? 12 : -13)
+    this.gun.getObjectByName('bolt')!.position.z = this.slideHome + shot * 2.8
+    if (this.flash) this.flash.visible = !!contacts && shot > 0.51
     this.gun.rotation.set(
-      (pistol ? 0.12 : 0.17) +
+      (contacts
+        ? torso.rotation.x + aim * this.aimPitch
+        : pistol
+          ? 0.12
+          : 0.17) +
         shot * 0.12 +
         reload * (pistol ? 0.19 : -0.21) +
         duck * 0.19 +
         (contacts ? (1 - aim) * 0.15 + walk * 0.018 * Math.cos(phase) : 0),
-      Math.PI + (pistol ? -0.025 : 0.115) + reload * 0.21,
+      Math.PI -
+        (contacts ? torso.rotation.y : pistol ? 0.025 : -0.115) +
+        reload * 0.21,
       -0.05 - reload * 0.43,
       'YXZ',
     )
     if (!this.local) {
       const [right, left] = this.hands
-      right.position.fromArray(base.right)
-      left.position.fromArray(base.left)
-      if (!pistol) left.position.z = -23
-      // NPCs use the compact original baked kit. The same hand/animation
-      // nodes are retained; there is no asynchronous donor-art swap.
-      left.position.lerp(
-        magazine.position.clone().add(pistol ? new V(0, -4, 1) : new V(0, -8, -1)),
-        transition,
-      )
+      const contact = this.gun.userData
+      right.position.fromArray(contact.primary ?? base.right)
+      left.position.fromArray(contact.support ?? base.left)
+      if (!pistol) left.position.z = Math.max(-24, left.position.z)
+      const magOffset = contact.magContact
+        ? new V().fromArray(contact.magContact)
+        : pistol
+          ? new V(0, -4, 1)
+          : new V(0, -8, -1)
+      left.position.lerp(magazine.position.clone().add(magOffset), transition)
       left.position.x -= Math.sin(transition * Math.PI) * 8
       left.rotation.y = pistol ? 0 : -transition * 1.35
       this.reach(-1, right, base.trigger)
@@ -662,14 +723,14 @@ export class Actor {
       this.world.createCollider(
         R.ColliderDesc.capsule(
           p.node.name === 'head'
-            ? this.weapon === 1
+            ? this.ct
               ? 0.04
               : 0.06
             : p.node.name === 'spine'
               ? 0.06
               : c.halfHeight(),
           p.node.name === 'head'
-            ? this.weapon === 1
+            ? this.ct
               ? 0.157
               : 0.13
             : p.node.name === 'spine'
@@ -806,6 +867,7 @@ export class Actor {
     this.model.position.set(this.x, 0, this.z)
     this.model.rotation.y = 0
     this.gun.visible = true
+    this.reloadBlend = this.aimPitch = 0
     this.hp = 100
     this.hurt = 0
     this.motionTime = undefined

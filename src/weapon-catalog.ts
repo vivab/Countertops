@@ -100,7 +100,7 @@ const shotgun: Balance = {
   reload: 2.1,
   interval: 0.79,
   pellets: 6,
-  pelletSpread: 0.064,
+  pelletSpread: 0.043,
   reach: 35,
   heat: 0.15,
   accuracy: 1.3,
@@ -190,7 +190,7 @@ function item(
 }
 export const WEAPONS: readonly WeaponDef[] = Object.freeze([
   // Initial legacy references 0, 1, 2 retained; all new code uses stable IDs.
-  item('ak47', 'АК-47', 'rifles', 'both', 1000),
+  item('ak47', 'АК-47', 'rifles', 't', 1000),
   item('usp', 'USP', 'pistols', 'both', 180, { mode: 'auto' }),
   item('knife-ct', 'Нож спецназа', 'knives', 'ct', 0),
   item('knife-t', 'Нож террористов', 'knives', 't', 0),
@@ -249,7 +249,18 @@ export const WEAPONS: readonly WeaponDef[] = Object.freeze([
     heat: 0.095,
     accuracy: 0.72,
   }),
+  item('m16', 'M16', 'rifles', 'ct', 2250, {
+    scoped: true,
+    damage: 34,
+    interval: 0.098,
+    reload: 2.37,
+    speed: 4.85,
+    accuracy: 0.78,
+    heat: 0.11,
+    inspect: 2.6,
+  }),
   item('akr12', 'AKR-12', 'rifles', 't', 2250, {
+    scoped: true,
     damage: 35,
     capacity: 28,
     reserve: 84,
@@ -285,7 +296,7 @@ export const WEAPONS: readonly WeaponDef[] = Object.freeze([
     reserve: 18,
     damage: 12,
     pellets: 5,
-    pelletSpread: 0.083,
+    pelletSpread: 0.057,
     reach: 24,
     speed: 5.3,
     reload: 1.65,
@@ -293,7 +304,7 @@ export const WEAPONS: readonly WeaponDef[] = Object.freeze([
   item('nova', 'Nova', 'shotguns', 'both', 850, {
     damage: 14,
     interval: 0.76,
-    pelletSpread: 0.058,
+    pelletSpread: 0.039,
   }),
   item('xm1014', 'XM1014', 'shotguns', 'both', 1450, {
     mode: 'semi',

@@ -37,22 +37,23 @@ function finger(p: Obj, name: string, r: number, path: number[][]) {
     const j = i / 8,
       k = Math.floor(j),
       f = j - k
+    // Rounded glove cap in physical space. Phalanges have different
+    // lengths, so a fixed taper over two whole rings produced sharp tips.
+    const tipRadius = r * 0.88
+    const center = curve.getPoint(i / n)
+    const cap = Math.max(
+      0,
+      1 - center.distanceTo(pts[pts.length - 1]) / tipRadius,
+    )
     const radius =
       r *
-      (1 - (0.18 * i) / n) *
-      (i === n
-        ? 0.06
-        : i === n - 1
-          ? 0.62
-          : i === n - 2
-            ? 0.87
-            : i % 8 === 0
-              ? 0.94
-              : 1)
+      (1 - (0.12 * i) / n) *
+      (i % 8 === 0 ? 0.965 : 1) *
+      Math.sqrt(Math.max(0.001, 1 - cap * cap))
     for (let a = 0; a < 12; a++) {
       const ang = (a * Math.PI) / 6
-      const pt = curve
-        .getPoint(i / n)
+      const pt = center
+        .clone()
         .addScaledVector(frames.normals[i], radius * Math.cos(ang))
         .addScaledVector(frames.binormals[i], radius * Math.sin(ang) * 0.89)
       v.push(...pt.toArray())
@@ -124,12 +125,12 @@ function knifeHands(p: Obj, left: boolean) {
     for (let i = 0; i < 4; i++) {
       const x = 3.09 - i * 2.03
       const len = [7.4, 8.2, 7.6, 6.1][i]
-      const s = x * 0.42
+      const s = x * 0.31
       finger(p, 'digit' + i, 1.03 - i * 0.06, [
         [x, -0.12, -4],
-        [x + s * 0.52, -0.24, -4 - len * 0.41],
-        [x + s, -0.87 - i * 0.84, -4 - len * 0.74],
-        [x + s * 0.96, -1.53 - i * 1.24, -4 - len * 0.88 + i * 0.38],
+        [x + s * 0.52, 0.07 - i * 0.25, -4 - len * 0.42],
+        [x + s, -1.05 - i * 1.06, -4 - len * 0.72 + i * 0.21],
+        [x + s * 0.92, -2.95 - i * 1.08, -4 - len * 0.79 + i * 0.94],
       ])
       guard(palm, x * 0.93, 1.41, -3.6, -x * 0.07)
       line(
@@ -144,8 +145,8 @@ function knifeHands(p: Obj, left: boolean) {
     finger(p, 'thumb', 1.33, [
       [2.1, -0.65, 2.4],
       [4.28, -1.4, 0.1],
-      [6, -2.16, -2.39],
-      [6.35, -3.4, -5.24],
+      [6.18, -1.95, -2.39],
+      [6.05, -2.32, -5.18],
     ])
     box(palm, rubber, 0, 2.02, 0.58, 5.48, 0.46, 3.45, 0.21)
     for (let i = -1; i <= 1; i++)
@@ -394,20 +395,20 @@ export function hand(p: Obj, left: boolean, id: number) {
       [-1.32, 3.06, -4.33],
     ])
     for (let i = 1; i < 4; i++) {
-      const y = 2.58 - i * 2.04,
+      const y = 2.58 - i * 1.98,
         z = -3.62 + i * 0.31
       finger(p, 'digit' + i, 1.15 - 0.056 * i, [
         [3.16, y, -1.19],
         [1.89, y, z + 0.12],
-        [-1.19, y, z - 0.09],
-        [-2.39, y - 0.05, z + 3.46],
+        [-1.76, y, z - 0.12],
+        [-2.46, y - 0.11, z + 3.4],
       ])
     }
     finger(p, 'thumb', 1.07, [
       [0.76, 2.31, 4.29],
       [-1.82, 2.94, 3.5],
-      [-2.79, 3.21, 1.24],
-      [-2.57, pistol ? 3.69 : 3.17, -2.41],
+      [-2.75, 3.54, 1.2],
+      [-2.44, pistol ? 4.84 : 3.69, -2.09],
     ])
     for (let i = 0; i < 4; i++) guard(base, 4.44, 2.7 - i * 1.94, -0.77, -1.6)
     return

@@ -131,12 +131,16 @@ export class Arsenal {
     this.since += dt
     this.sinceLeft += dt
     this.sinceRight += dt
-    this.recoil.advance(dt, this.since)
+    this.recoil.advance(dt, this.since, this.chain)
     // Keep rapid sidearm taps in the same accuracy burst.
     const delay = Math.min(0.38, Math.max(0.15, this.gun.interval + 0.025))
     const cooling = clamp(this.since - delay, 0, dt)
-    this.heat = Math.max(0, this.heat - 1.95 * cooling)
-    if (this.since > 0.46) this.chain = 0
+    this.heat = Math.max(
+      0,
+      this.heat - (this.chain <= 3 ? 3.8 : 2.45) * cooling,
+    )
+    if (this.since > 0.46 || (this.heat === 0 && this.since >= 0.25))
+      this.chain = 0
     const prev = this.progress
     const usesSupport = this.action === 'reload' || this.action === 'inspect'
     this.elapsed += usesSupport

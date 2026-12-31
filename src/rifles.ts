@@ -19,13 +19,21 @@ const designs: Record<string, Design> = {
     shell: 0x42494e,
     trim: 0x454947,
   },
+  m16: {
+    length: 68,
+    tail: 24,
+    width: 2.45,
+    height: 2.31,
+    shell: 0x3c4044,
+    trim: 0x333439,
+  },
   m4: {
-    length: 54,
-    tail: 15,
-    width: 2.73,
+    length: 59,
+    tail: 19,
+    width: 2.48,
     height: 2.41,
-    shell: 0x4f5653,
-    trim: 0x41494b,
+    shell: 0x3c4046,
+    trim: 0x313337,
   },
   m4a1: {
     length: 65,
@@ -33,7 +41,7 @@ const designs: Record<string, Design> = {
     width: 2.44,
     height: 2.18,
     shell: 0x45494b,
-    trim: 0x3e454a,
+    trim: 0x34363a,
   },
   akr12: {
     length: 57,
@@ -41,7 +49,7 @@ const designs: Record<string, Design> = {
     width: 2.8,
     height: 2.65,
     shell: 0x565e5b,
-    trim: 0x444c45,
+    trim: 0x303338,
   },
   galil: {
     length: 53,
@@ -98,6 +106,43 @@ function bow(c: Sculpt, forward = -7, bottom = -5.35) {
 
 function stock(c: Sculpt, id: string, d: Design) {
   const end = d.tail + 6
+  if (id === 'm16') {
+    // Broad, fixed, tapered comb and flared heel instead of a sliding stock.
+    c.turned('shell', 0.4, [
+      [2, 1.31],
+      [5.4, 1.78],
+      [6.8, 1.77],
+    ])
+    c.swell(
+      'trim',
+      [
+        [5, 1.61, 1.71, 0.28],
+        [7, 1.79, 1.93, 0.25],
+        [11, 1.97, 2.44, -0.23],
+        [19, 2.08, 3.54, -1.23],
+        [end - 1, 2.33, 4.91, -2.39],
+        [end, 2.25, 4.83, -2.38],
+      ],
+      0.69,
+      24,
+    )
+    c.swell(
+      'dark',
+      [
+        [end - 0.2, 2.36, 5, -2.42],
+        [end + 0.38, 2.4, 5.05, -2.44],
+        [end + 1.1, 2.25, 4.9, -2.39],
+      ],
+      0.56,
+    )
+    c.wire('shell', 0.23, [
+      [0, -6.23, end - 4],
+      [0, -7.41, end - 4],
+      [0, -7.64, end - 1],
+      [0, -6.9, end - 1],
+    ])
+    return
+  }
   if (id === 'm249' || id === 'famas') {
     const wide = id === 'famas'
     const high = wide ? 2.45 : 1.75,
@@ -161,7 +206,7 @@ function stock(c: Sculpt, id: string, d: Design) {
     c.tube('trim', [0, 1.03, 15], 1.13, 13.4)
     c.tube('shell', [0, 0.36, 4], 1.3, 4.3, 'y')
     c.tube('metal', [0, 2.4, 4], 1.03, 0.41, 'y')
-  } else if (id === 'm4') {
+  } else if (id === 'm4' || id === 'm4a1') {
     c.turned('shell', 0.36, [
       [3, 1.41],
       [6, 1.51],
@@ -197,8 +242,43 @@ function stock(c: Sculpt, id: string, d: Design) {
       0,
       0.24,
     )
-    for (const sign of [-1, 1])
+    for (const sign of [-1, 1]) {
+      const x = sign * 1.29
+      if (id === 'm4') {
+        c.profile(
+          'trim',
+          [
+            [8, -1],
+            [end, -1],
+            [end, -6],
+            [end - 3, -6],
+            [10, -2.2],
+          ],
+          0.28,
+          x,
+        )
+        c.tube('dark', [sign * 1.61, -4.23, end - 3.1], 0.92, 0.35, 'x')
+        c.tube('shell', [sign * 1.82, -4.23, end - 3.1], 0.63, 0.14, 'x')
+        c.block(
+          'dark',
+          [sign * 1.61, -1.87, end - 5.04],
+          [0.12, 0.59, 6],
+          0,
+          0.057,
+        )
+      }
       c.tube('metal', [sign * 1.41, -1.67, 11.38], 0.32, 0.19, 'x')
+    }
+    c.profile(
+      'dark',
+      [
+        [10, -1.33],
+        [14, -2.73],
+        [16, -4.78],
+        [10, -2.66],
+      ],
+      1.85,
+    )
   } else {
     c.tube('dark', [0, 0.17, (end + 3) * 0.5], 1.38, end - 3)
     c.tube('metal', [0, 0.17, 5.25], 1.63, 0.69)
@@ -279,7 +359,7 @@ function stock(c: Sculpt, id: string, d: Design) {
 }
 
 function forearm(c: Sculpt, id: string, front: number, w: number) {
-  if (id === 'm4') {
+  if (id === 'm4' || id === 'm4a1' || id === 'm16') {
     // Ribbed two-piece round handguard with a taper towards the front post.
     c.turned('dark', 0.42, [
       [front, 1.98],
@@ -287,17 +367,47 @@ function forearm(c: Sculpt, id: string, front: number, w: number) {
       [-20.2, 2.82],
       [-18.7, 2.45],
     ])
-    for (let i = 0; i < 11; i++) {
-      const z = front + 2.03 + i * 2.02
-      c.tube('trim', [0, 0.42, z], 2.55 + i * 0.041, 0.69, 'z', 20)
-      c.tube('dark', [0, 2.74 + i * 0.041, z], 0.41, 0.56, 'y')
+    const n = id === 'm16' ? 15 : id === 'm4a1' ? 13 : 9
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n
+      const z = front + 1.3 + (-21 - front) * t
+      c.tube(
+        'trim',
+        [0, 0.42, z],
+        2.47 + t * 0.47,
+        id === 'm4' ? 0.45 : 0.66,
+        'z',
+        20,
+      )
     }
-    for (const s of [-1, 1])
-      c.wire('shell', 0.11, [
-        [s * 2.32, 0.42, front + 1.16],
-        [s * 2.63, 0.42, -30.01],
-        [s * 2.83, 0.42, -19.94],
+    for (const side of [-1, 1]) {
+      c.wire('shell', 0.094, [
+        [side * 2.35, 0.42, front + 1.2],
+        [side * 2.63, 0.42, -30.01],
+        [side * 2.83, 0.42, -19.94],
       ])
+    }
+    if (id !== 'm4a1') {
+      c.profile(
+        'dark',
+        [
+          [-17, 2.07],
+          [2.5, 2.04],
+          [2.35, 2.87],
+          [-17, 2.87],
+        ],
+        2.28,
+      )
+      for (let z = -16.6; z < 2.1; z += 1.17)
+        c.block('shell', [0, 3.03, z], [2.52, 0.41, 0.68], 0, 0)
+    }
+    if (id === 'm16') {
+      for (const sign of [-1, 1]) {
+        c.block('dark', [0, 0.42 + sign * 2.65, -33], [2.1, 0.58, 22], 0, 0)
+        for (let z = -44; z < -22; z += 1.45)
+          c.block('shell', [0, 0.42 + sign * 3.03, z], [2.65, 0.38, 0.74], 0, 0)
+      }
+    }
   } else if (id === 'galil') {
     c.swell(
       'trim',
@@ -509,34 +619,6 @@ function forearm(c: Sculpt, id: string, front: number, w: number) {
     )
     for (let z = front + 0.92; z < limit; z += 1.51)
       c.block('shell', [0, 2.69 + 0.0062 * z, z], [2.66, 0.47, 0.88], 0, 0)
-    if (id === 'm4a1') {
-      // Recessed, hooded reflex sight. Shorter butt with an angled shoulder pad.
-      c.swell(
-        'dark',
-        [
-          [-12, 1.77, 0.67, 3.13],
-          [-10, 1.97, 0.69, 3.34],
-          [-4.31, 1.72, 0.76, 3.36],
-        ],
-        0.5,
-      )
-      c.turned('dark', 5.31, [
-        [-10.56, 1.73],
-        [-9.87, 1.91],
-        [-5.66, 1.91],
-        [-5.46, 1.73],
-      ])
-      c.ring('shell', [0, 5.31, -5.43], 1.8, 0.24)
-      c.turned('lens', 5.31, [
-        [-5.42, 1.57],
-        [-5.36, 1.48],
-        [-5.26, 0.9],
-        [-5.21, 0.09],
-      ])
-      c.tube('shell', [-1.85, 5.35, -8.25], 0.89, 1.61, 'x')
-      c.tube('dark', [-2.68, 5.35, -8.25], 0.78, 0.38, 'x')
-      c.tube('shell', [0, 7.22, -8.28], 0.75, 0.71, 'y')
-    }
   }
   for (const s of [-1, 1]) {
     c.block('dark', [s * (w + 0.19), 1.01, -8.86], [0.27, 1.59, 9.37], 0, 0.123)
@@ -544,51 +626,39 @@ function forearm(c: Sculpt, id: string, front: number, w: number) {
   }
 }
 
+// A short reflex tube on AKR and a longer bell on the M16 share mounts,
+// but use different silhouettes, rim depths and glass tints.
+function optic(c:Sculpt, ak:boolean) {
+  const y=ak?7.3:6.68, eye=ak?-2.94:-1.3
+  const base=ak?4.02:2.99
+  c.profile('dark',[[-13,base],[-4,base],[-4,base+0.85],[-6,y-0.81],[-11,y-0.81],[-13,base+0.84]],3.06)
+  c.turned('dark',y,ak?[
+    [-15.7,1.97],[-15.46,2.16],[-13,2.16],[-12.6,1.81],[-5,1.81],[-4.7,2.04],[eye,2.04]
+  ]:[
+    [-19,2.33],[-18.7,2.58],[-16,2.58],[-11.3,1.49],[-4.3,1.49],[-3.9,1.96],[eye,1.96]
+  ])
+  c.turned('lens',y,[[eye-0.03,1.71],[eye+0.1,1.58],[eye+0.17,0.18]])
+  c.tube('shell',[0,y,eye+0.16],2.06,0.21,'z',24)
+  c.turned('lens',y,[[eye+0.27,1.6],[eye+0.36,1.4],[eye+0.41,0.18]])
+  c.ring('dark',[0,y,eye+0.42],1.84,0.29)
+  for(const z of [-10.8,-6.05]) c.tube('shell',[0,y,z],ak?1.99:1.75,0.52,'z',20)
+  c.tube('shell',[0,y+1.91,-8.51],1.09,1.19,'y',18)
+  c.tube('dark',[0,y+2.48,-8.51],1.16,0.32,'y',18)
+  c.tube('shell',[-1.85,y,-8.51],1.09,1.35,'x',18)
+  c.tube('dark',[-2.55,y,-8.51],1.16,0.36,'x',18)
+  for(const x of [-1.6,1.6])for(const z of [-11.6,-5.11])
+    c.tube('metal',[x,base+0.56,z],0.33,0.31,'x')
+}
 function sights(c: Sculpt, id: string, front: number, h: number) {
-  const classic = id === 'akr12',
-    carry = id === 'm4'
-  const y = classic ? 5.1 : carry ? h + 3.85 : h + 2.18
+  const classic = id === 'akr12', carry = id === 'm4a1'
+  const y = classic ? 5.1 : carry ? h + 3.85 : h + 2.66
   if (carry) {
-    c.profile(
-      'dark',
-      [
-        [-20, h - 0.6],
-        [-15, y - 0.2],
-        [-1, y - 0.2],
-        [3, h - 0.6],
-        [0.81, h - 0.6],
-        [-2, y - 1.31],
-        [-14.5, y - 1.31],
-        [-18, h - 0.6],
-      ],
-      2.05,
-    )
-    c.tube('shell', [0, y - 0.9, -1.7], 0.89, 3.02, 'x')
-  }
-  if (classic) {
-    c.profile(
-      'dark',
-      [
-        [-23, 1.6],
-        [-22, 4.14],
-        [-16, 4.05],
-        [-15.6, 2.6],
-        [-16.2, 1.5],
-      ],
-      3.45,
-    )
-    c.block('metal', [0, 4.17, -18.48], [2.43, 0.34, 7], -0.047, 0)
-    for (let i = 0; i < 6; i++)
-      c.block(
-        'dark',
-        [0, 4.35 + 0.049 * i, -20.3 + i * 0.72],
-        [i % 2 ? 0.78 : 1.35, 0.067, 0.16],
-        0,
-        0,
-      )
-    c.block('dark', [0, 4.35, -18.65], [3.04, 0.61, 0.93], 0, 0.1)
-    for (const s of [-1, 1])
-      c.block('dark', [s * 0.82, 4.67, -15.31], [1.06, 0.82, 0.62], 0, 0.1)
+    c.pierced('shell',[[-17,h-0.11],[-16,y-0.36],[-14,y+0.11],[-1,y+0.11],[1,h+1.22],[2,h-0.1]],
+      [[[-14.64,h+0.46],[-14.33,y-0.9],[-3.61,y-0.9],[-3.36,h+0.46]]],2.12,0,0.11)
+    for (const z of [-14.45,-3.44]) c.tube('metal',[0,h+0.31,z],0.61,3.27,'x')
+    c.ring('dark',[0,y+0.45,-1.7],0.66,0.235)
+  } else if(classic || id==='m16'){
+    optic(c,classic)
   } else {
     c.profile(
       'dark',
@@ -625,7 +695,30 @@ function sights(c: Sculpt, id: string, front: number, h: number) {
     ],
     1.25,
   )
-  c.ring('shell', [0, y, front], 1.09, 0.22)
+  if (id === 'm16' || id === 'm4' || carry) {
+    // Split ears on the post leave the tip visible against the sky.
+    for (const side of [-1, 1]) {
+      c.profile(
+        'dark',
+        [
+          [front - 0.68, y - 1.09],
+          [front - 0.64, y + 0.74],
+          [front + 0.16, y + 0.83],
+          [front + 0.75, y - 0.82],
+        ],
+        0.29,
+        0.74 * side,
+        0.045,
+      )
+      c.tube('shell', [side * 0.82, 1.11, front + 0.16], 0.35, 0.49, 'x', 10)
+    }
+    c.tube('shell', [0, 0.76, front + 2.7], 1.22, 1.26)
+    c.wire('dark', 0.15, [
+      [0, 1.48, front + 2.97],
+      [0, 2.16, front + 3.46],
+      [0, y - 0.92, front + 0.25],
+    ])
+  } else c.ring('shell', [0, y, front], 1.09, 0.22)
   c.block('dark', [0, y - 0.62, front], [0.28, 1.45, 0.42], 0, 0)
   c.block('metal', [0, y + 0.04, front], [0.32, 0.19, 0.49], 0, 0)
 }
@@ -635,9 +728,19 @@ function magazine(c: Sculpt, id: string) {
   const curved = id === 'akr12' || id === 'galil'
   const depth = drum ? 5 : 3.23,
     w = drum ? 4 : 1.67
-  const length = curved ? 14.1 : drum ? 9.8 : 10.83
-  const sweep = curved ? 5.5 : drum ? 0.02 : id === 'famas' ? 0.51 : 1.34
-  const path = (t: number) => sweep * (curved ? t * t : t)
+  const stanag = id === 'm4' || id === 'm4a1' || id === 'm16'
+  const length = curved ? 14.1 : drum ? 9.8 : stanag ? 13.05 : 10.83
+  const sweep = curved
+    ? -5.5
+    : stanag
+      ? -2.91
+      : drum
+        ? 0.02
+        : id === 'famas'
+          ? 0.51
+          : 1.34
+  const path = (t: number) =>
+    sweep * (curved || stanag ? t * (0.25 + 0.75 * t) : t)
   const sections: Section[] = [-0.12, 0.2, 0.4, 0.6, 0.81, 1].map((t) => [
     length * t,
     w,
@@ -703,15 +806,23 @@ export function rifleProp(id: string): HeldArtProp | null {
     silent = id === 'm4a1',
     carry = id === 'famas'
   const p: Palette = {
-    shell: ak ? 0x343b46 : d.shell,
+    shell: ak ? 0x36393d : d.shell,
     dark: 0x1b2026,
-    metal: 0x838991,
+    metal: 0x67696b,
     trim: d.trim,
-    lens: id === 'm249' ? 0xc89642 : 0x233d44,
+    lens: id === 'm249' ? 0xc89642 : id === 'akr12' ? 0x452a24 : 0x183f4e,
   }
   const c = new Sculpt(p, id === 'galil'),
     bolt = new Sculpt(p)
-  const front = ak ? -39 : silent ? -43 : Math.max(-46, nose + 10)
+  const front = ak
+    ? -39
+    : silent
+      ? -39
+      : id === 'm16'
+        ? -49
+        : id === 'm4'
+          ? -40
+          : Math.max(-46, nose + 10)
   stock(c, id, d)
   const lip = -4.24
   if (!carry) {
@@ -741,7 +852,7 @@ export function rifleProp(id: string): HeldArtProp | null {
       0.105,
     )
   }
-  if (ak || id === 'galil' || id === 'm4' || id === 'm4a1') {
+  if (ak || id === 'galil' || id === 'm16' || id === 'm4' || id === 'm4a1') {
     c.turned('shell', h - 1.42, [
       [-19, w * 0.65],
       [-16.8, w * 0.89],
@@ -842,7 +953,7 @@ export function rifleProp(id: string): HeldArtProp | null {
   bow(c)
   c.tube('dark', [0, 0.62, (nose - 14) / 2], 0.84, length - 14, 'z', 20)
   if (ak) {
-    // Blue steel dust cover, raised stamped ribs, tangent sight and hardwood.
+    // Flat dust cover with a continuous notched rail and a rear hinge.
     c.form(
       'shell',
       [
@@ -854,16 +965,38 @@ export function rifleProp(id: string): HeldArtProp | null {
       ],
       0.69,
     )
-    for (const z of [-14.8, -9.2, -3.6, 1.5])
-      c.form(
-        'shell',
-        [
-          [z - 0.23, 2.04, 1.7, 2],
-          [z, 2.12, 1.81, 2],
-          [z + 0.23, 2.04, 1.7, 2],
-        ],
-        0.68,
-      )
+    c.form(
+      'dark',
+      [
+        [-19, 1.21, 0.47, 3.71],
+        [1.84, 1.21, 0.47, 3.71],
+      ],
+      0.26,
+    )
+    for (let z = -18.7; z < 1.6; z += 1.16)
+      c.block('shell', [0, 4.29, z], [2.68, 0.44, 0.69], 0, 0)
+    c.profile(
+      'dark',
+      [
+        [-1.14, 3.21],
+        [-0.41, 4.96],
+        [1.2, 5.1],
+        [3.32, 3.1],
+      ],
+      2.61,
+    )
+    c.tube('shell', [0, 4.21, 0.55], 0.36, 3.1, 'x')
+    for (let z = -37; z < -22; z += 1.33)
+      c.block('shell', [0, 3.42, z], [2.45, 0.53, 0.83], 0, 0)
+    for (const sign of [-1, 1])
+      for (const y of [-1.32, -0.71, -0.1])
+        c.block(
+          'shell',
+          [sign * 2.41, y, -30.45],
+          [0.24, 0.33, 13.43],
+          0,
+          0.056,
+        )
     c.block('dark', [0, 2.05, 4.23], [1.61, 1.16, 0.71], 0, 0.15)
     c.block('metal', [0, 2.42, 4.62], [1.31, 0.18, 0.12], 0, 0)
     c.tube('dark', [0, 2.16, -31.58], 1.16, 19.65)
@@ -957,7 +1090,7 @@ export function rifleProp(id: string): HeldArtProp | null {
   bolt.tube('shell', [-w - 1.99, 1, -11], 0.63, 0.65, 'x')
   // Wraparound plates, fluted cooling jacket and repeated ridges are
   // silhouette details rather than paint marks on a box.
-  if (id === 'm4' || id === 'm4a1') {
+  if (id === 'm4' || id === 'm4a1' || id === 'm16') {
     for (const z of [front + 1, -18.68, -17.38])
       c.tube('dark', [0, 0.36, z], w * 1.27, 0.85, 'z', 24)
     for (const s of [-1, 1]) {
@@ -1045,7 +1178,7 @@ export function rifleProp(id: string): HeldArtProp | null {
       c.tube('metal', [sign * 2.9, 0.32, 13.21], 0.25, 0.04, 'x')
     }
   }
-  if (!carry && !silent) sights(c, id, ak ? -53 : front - 1, h)
+  if (!carry) sights(c, id, ak ? -53 : front - 1, h)
   if (silent) {
     c.turned('dark', 0.62, [
       [nose, 1.39],
@@ -1054,6 +1187,8 @@ export function rifleProp(id: string): HeldArtProp | null {
       [-48, 1.6],
       [-47, 1.22],
     ])
+    for (let i = 0; i < 13; i++)
+      c.tube('trim', [0, 0.62, -63 + i], 1.745, 0.4, 'z', 20)
     for (const z of [-63, -52, -49])
       c.tube('shell', [0, 0.62, z], 1.75, 0.39, 'z', 20)
   } else {
@@ -1079,15 +1214,17 @@ export function rifleProp(id: string): HeldArtProp | null {
   body.add(mag)
   const reach = ak
     ? -27.6
-    : carry
-      ? -23.84
-      : silent
-        ? -30.66
-        : id === 'm249'
-          ? -33.55
-          : id === 'galil'
-            ? -29.62
-            : -28.32
+    : id === 'm16'
+      ? -33.2
+      : carry
+        ? -23.84
+        : silent
+          ? -30.66
+          : id === 'm249'
+            ? -33.55
+            : id === 'galil'
+              ? -29.62
+              : -28.32
   return {
     body,
     muzzle: [0, 0.62, nose],

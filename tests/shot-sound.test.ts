@@ -4,9 +4,9 @@ import { WEAPONS, weaponById } from '../src/weapon-catalog'
 import { shotKey, shotDuration, fillShot } from '../src/shot-sound'
 import { Arsenal, step } from '../src/simulation'
 
-test('all 24 sounds have distinct bounded transients at both mobile sample rates', () => {
+test('all 25 sounds have distinct bounded transients at both mobile sample rates', () => {
   const keys = WEAPONS.filter((g) => g.slot !== 2).map((g) => shotKey(g, false))
-  assert.equal(keys.length, 24)
+  assert.equal(keys.length, 25)
   const quiet = shotKey(weaponById('usp')!, true)
   keys.push(quiet)
   for (const sampleRate of [44100, 48000]) {
@@ -26,7 +26,7 @@ test('all 24 sounds have distinct bounded transients at both mobile sample rates
       signature.add(samples.slice(35, 51).join(','))
       levels.set(key, rms)
     }
-    assert.equal(signature.size, 25)
+    assert.equal(signature.size, 26)
     assert.ok(levels.get(quiet)! < levels.get('usp')! * 0.6)
   }
 })
@@ -45,7 +45,7 @@ test('manual cycle cue follows the pump or bolt only once, including a skipped f
     const w = new Arsenal()
     const cues: string[] = []
     const tick = (dt: number) => w.tick(dt, (n) => cues.push(n))
-    w.equipWeapon(id, 0)
+    w.equipWeapon(id, id === 'ak47' ? 1 : 0)
     tick(0.5)
     w.fire()
     for (let i = 0; i < 11; i++) tick(step)

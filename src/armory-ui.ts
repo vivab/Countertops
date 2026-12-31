@@ -145,9 +145,10 @@ export class ArmoryPanel {
     const allowed = items.filter(
       (d) => d.team === 'both' || d.team === (state.team === 0 ? 'ct' : 't'),
     )
+    const rifle = state.team === 1 ? 'ak47' : free ? 'm4' : 'famas'
     const recommended = free
-      ? ['ak47', 'deagle', 'scout', 'flash']
-      : ['ak47', 'helmet', 'vest', 'ammo']
+      ? [rifle, 'deagle', 'scout', 'flash']
+      : [rifle, 'helmet', 'vest', 'ammo']
     const shown =
       this.active === 'quick'
         ? recommended

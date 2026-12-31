@@ -23,6 +23,7 @@ const response: Record<string, Response> = {
   ak47: [0.03, 0.218, 0.006, 0.06, sweep],
   akr12: [0.024, 0.189, -0.005, 0.05, drift],
   galil: [0.02, 0.165, 0.005, 0.055, zig],
+  m16: [0.0195, 0.156, 0.0038, 0.044, drift],
   m4: [0.022, 0.172, 0.004, 0.049, zig],
   m4a1: [0.018, 0.15, -0.0036, 0.042, sweep],
   famas: [0.02, 0.168, -0.0047, 0.053, drift],
@@ -54,12 +55,24 @@ export function cone(
   grounded: boolean,
 ) {
   if (gun.mode === 'melee') return 0
-  const movement = Math.min(1, speed / gun.speed)
+  // A slow walk keeps a stable sight picture. SMGs retain more accuracy
+  // on the move, while scoped rifles reward stopping before taking a shot.
+  const pace = Math.min(1, Math.max(0, speed / gun.speed))
+  const moving = Math.max(0, (pace - 0.14) / 0.86)
+  const penalty =
+    gun.category === 'smgs'
+      ? 0.012
+      : gun.category === 'pistols'
+        ? 0.016
+        : gun.category === 'snipers'
+          ? 0.037
+          : 0.021
+  const bloom = heat * (0.12 + 0.2 * heat) * response[gun.id][3]
   return (
-    (0.001 + heat * response[gun.id][3] + movement ** 1.4 * 0.045) *
+    (0.001 + bloom + moving ** 1.55 * penalty) *
       gun.accuracy *
-      (1 - 0.42 * duck) +
-    (grounded ? 0 : 0.117)
+      (1 - 0.36 * duck) +
+    (grounded ? 0 : 0.072)
   )
 }
 
@@ -77,24 +90,32 @@ export class Recoil {
     if (gun.mode === 'melee') return { pitch: 0, yaw: 0 }
     const [lift, limit, swing, , pattern] = response[gun.id]
     const scale = 1 - 0.21 * duck
-    const pitch = scale * lift * Math.max(0.2, 1 - (0.75 * this.pitch) / limit)
+    const cap = limit * 0.57
+    const climb = n < 2 ? 0.4 : n < 5 ? 0.52 : 0.62
+    const pitch =
+      scale * climb * lift * Math.max(0.2, 1 - (0.75 * this.pitch) / cap)
     const yaw =
       scale *
       swing *
+      (n < 3 ? 0.34 : 0.5) *
       (gun.id === 'dualies' ? (left ? 1 : -1) : pattern[n % pattern.length])
-    this.pitch = Math.min(limit, this.pitch + pitch)
-    this.yaw = Math.max(-0.112, Math.min(0.112, this.yaw + yaw))
+    this.pitch = Math.min(cap, this.pitch + pitch)
+    this.yaw = Math.max(-0.059, Math.min(0.059, this.yaw + yaw))
     return { pitch, yaw }
   }
-  advance(dt: number, since: number) {
+  advance(dt: number, since: number, chain = 0) {
     // Leave the pattern intact between automatic shots. During recovery
     // both the view and ray converge to the player's current input angles.
-    const recovery = Math.exp(-9.8 * Math.min(dt, Math.max(0, since - 0.155)))
+    const burst = chain <= 3
+    const recovery = Math.exp(
+      -(burst ? 19 : 12) *
+        Math.min(dt, Math.max(0, since - (burst ? 0.12 : 0.145))),
+    )
     this.pitch *= recovery
     this.yaw *= recovery
     const mix = 1 - Math.exp(-34 * dt)
-    this.cameraPitch += (this.pitch * 0.72 - this.cameraPitch) * mix
-    this.cameraYaw += (this.yaw * 0.58 - this.cameraYaw) * mix
+    this.cameraPitch += (this.pitch * 0.84 - this.cameraPitch) * mix
+    this.cameraYaw += (this.yaw * 0.76 - this.cameraYaw) * mix
   }
 }
 
@@ -108,7 +129,7 @@ export function spreadRays(
   random = Math.random,
 ) {
   const phase = random() * Math.PI * 2,
-    r = Math.sqrt(random()) * error
+    r = random() * error
   const x = r * Math.cos(phase),
     y = r * Math.sin(phase)
   emit(x, y)

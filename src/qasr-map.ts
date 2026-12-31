@@ -1,3 +1,4 @@
+import { patinaMap, weatherMasonry } from "./masonry";
 import * as T from "three";
 import R from "@dimforge/rapier3d-compat";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -22,12 +23,12 @@ const tint = {
   sandstone: 0xe7d2b3,
   pale: 0xe8dec9,
   ochre: 0xc3ac91,
-  dust: 0xd3c2a3,
+  dust: 0xc5b6a4,
   shadow: 0x837568,
   oak: 0xa48963,
   darkWood: 0x675a49,
-  teal: 0x597878,
-  terra: 0xa46654,
+  teal: 0x436468,
+  terra: 0x895744,
 };
 function random(seed: number) {
   return () => {
@@ -41,6 +42,7 @@ class CityArt {
   private batches = new Map<Finish, T.BufferGeometry[]>();
   private materials = new Map<Finish, T.MeshStandardMaterial>();
   constructor(private scene: T.Scene) {
+    const patina = patinaMap();
     for (const kind of [
       "sand",
       "stone",
@@ -61,6 +63,8 @@ class CityArt {
         metalness: 0,
         side: kind === "cloth" || kind === "leaf" ? T.DoubleSide : T.FrontSide,
       });
+      if (["plaster", "limestone", "stone", "rubble", "clay"].includes(kind))
+        weatherMasonry(m, patina);
       this.materials.set(kind, m);
     }
   }
@@ -82,7 +86,28 @@ class CityArt {
       new T.Float32BufferAttribute(new Float32Array(p.count * 2), 2);
     if (!localUV) {
       // World-scale projection prevents stretched textures across blocks.
-      const tileX = finish==="limestone" ? 3.25 : finish==="rubble" ? 3.6 : finish==="cobbles" ? 1.65 : finish==="clay" ? 4.12 : finish==="cedar" ? 2 : finish === "stone" ? 3 : finish === "paving" ? 1.8 : finish === "wood" ? 1.4 : finish === "cloth" ? .8 : finish === "plaster" || finish === "trim" ? 2.1 : 3.2;
+      const tileX =
+        finish === "limestone"
+          ? 2.18
+          : finish === "rubble"
+            ? 3.6
+            : finish === "cobbles"
+              ? 2.04
+              : finish === "clay"
+                ? 4.12
+                : finish === "cedar"
+                  ? 2
+                  : finish === "stone"
+                    ? 3
+                    : finish === "paving"
+                      ? 1.8
+                      : finish === "wood"
+                        ? 1.4
+                        : finish === "cloth"
+                          ? 0.8
+                          : finish === "plaster" || finish === "trim"
+                            ? 2.1
+                            : 3.2;
       const tileY = finish === "stone" ? 1.5 : tileX;
       for (let i = 0; i < p.count; i++) {
         const nx = Math.abs(n.getX(i)), ny = Math.abs(n.getY(i)), nz = Math.abs(n.getZ(i));
@@ -182,11 +207,11 @@ function sky(scene: T.Scene) {
       float noise(vec2 p){vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);}
       void main(){
         vec3 dir=normalize(v);float h=max(dir.y,0.);
-        vec3 c=mix(vec3(.83,.79,.70),vec3(.31,.53,.73),pow(h,.48));
+        vec3 c=mix(vec3(.86,.85,.82),vec3(.24,.43,.61),pow(h,.47));
         vec2 uv=dir.xz/(h+.19);
         float cloud=noise(uv*1.6)*.57+noise(uv*4.3)*.28+noise(uv*8.6)*.15;
-        c=mix(c,vec3(.92,.9,.85),smoothstep(.59,.87,cloud)*.22*smoothstep(.04,.3,h));
-        float sd=max(dot(dir,normalize(vec3(-60.,53.,-43.))),0.);
+        c=mix(c,vec3(.92,.9,.85),smoothstep(.48,.78,cloud)*.41*smoothstep(.04,.3,h));
+        float sd=max(dot(dir,normalize(vec3(-48.,47.,61.))),0.);
         c+=vec3(.105,.077,.035)*pow(sd,11.);
         c=mix(c,vec3(.99,.95,.8),smoothstep(.99965,.99987,sd));
         gl_FragColor=vec4(c,1.);
@@ -196,6 +221,120 @@ function sky(scene: T.Scene) {
   dome.name = "qasr-sky";
   dome.renderOrder = -10;
   scene.add(dome);
+}
+
+// Street furniture follows the level solids. All decoration is combined into
+// the district batches. Routes, bullet cover and climbing heights stay intact.
+function streetCover(a:CityArt,s:QasrSolid){
+  const {x,z,w,d,h}=s, y=s.y??0, top=y+h
+  if(s.id.endsWith('-cart')){
+    // Two axles, recessed iron rims, wooden spokes and a slatted fruit bed.
+    const r=Math.min(h*.31,.38)
+    const timber=0x9c7951
+    a.box(x,y+.314,z,w-.26,.19,d-.12,'cedar',0x735d40)
+    a.box(x,y+.46,z,w-.07,.19,d,'cedar',timber)
+    for(const side of [-1,1]){
+      const xx=x+side*(w*.5-.045)
+      for(const end of [-1,1]){
+        const zz=z+d*.29*end
+        const rim=new T.TorusGeometry(r-.036,.044,5,20)
+        rim.rotateY(Math.PI/2);rim.translate(xx,y+r,zz)
+        a.add(rim,'dark',0x332d2b)
+        const hub=new T.CylinderGeometry(.076,.076,.16,10)
+        hub.rotateZ(Math.PI/2);hub.translate(xx,y+r,zz)
+        a.add(hub,'trim',0x86684b)
+        for(let i=0;i<5;i++){
+          const spoke=new T.BoxGeometry(.046,.044,r*1.83)
+          spoke.rotateX(i*Math.PI/5);spoke.translate(xx,y+r,zz)
+          a.add(spoke,'wood',timber)
+        }
+        a.box(xx-side*.07,(top+y+.5)/2,z+end*(d/2-.08),.09,h-.5,.09,'wood',tint.darkWood)
+      }
+      for(let j=0;j<4;j++){
+        const rise=(h-.53)/4, yy=y+.51+(j+.5)*rise
+        a.box(xx-side*.13,yy,z,.07,rise-.012,d,'cedar',j%2?0xb6a084:0xd9b991)
+        a.box(x,yy,z+side*(d/2-.027),w-.32,rise-.012,.067,'cedar',0xccab86)
+      }
+    }
+    a.box(x,top-.085,z,w-.31,.068,d-.08,'wood',0x6a4830)
+    // Filled baskets are flush with the climbable top.
+    for(let i=-2;i<=2;i++)for(let j=-3;j<=3;j++){
+      const g=new T.IcosahedronGeometry(.107,1)
+      g.translate(x+i*.203,top-.045+Math.sin(j*2.9+i)*.027,z+j*(d-.18)/7)
+      a.add(g,'trim',(i+j)%3?0xb97738:0x856942)
+    }
+    return true
+  }
+  if(s.id.endsWith('-jars')||s.id.endsWith('-vats')||s.id.endsWith('-planter')){
+    const planter=s.id.endsWith('-planter')
+    const r=Math.min(w,d)*.224
+    a.box(x,y+.12,z,w,.24,d,'limestone',tint.ochre)
+    if(planter){
+      a.box(x,y+h*.54,z,w-.07,h*.83,d-.07,'rubble',tint.ochre)
+      a.box(x,top-.096,z,w,.16,d,'limestone',0xe8cda3)
+      a.box(x,top-.015,z,w-.16,.026,d-.16,'dark',0x534135)
+      for(let i=0;i<23;i++){
+        const leaf=new T.SphereGeometry(.062,5,4)
+        leaf.scale(1,3+(i%7)*.44,1)
+        leaf.rotateX(.64+.1*(i%6));leaf.translate(0,.1,.23);leaf.rotateY(i*2.39)
+        leaf.translate(x,top,z)
+        a.add(leaf,'leaf',i%3?0x48583a:0x858052)
+      }
+      return true
+    }
+    for(const dx of [-1,1])for(const dz of [-1,1]){
+      const xx=x+dx*w*.236, zz=z+dz*d*.236
+      const shape=[[.58,0],[.64,.05],[1,.49],[.99,.64],[.83,.77],[.51,.85],[.49,.94],[.62,.96],[.62,1],[.48,1],[.45,.92],[.2,.72]]
+      const jar=new T.LatheGeometry(shape.map(([a,b])=>new T.Vector2(a*r,b*(h-.22))),16)
+      jar.translate(xx,y+.22,zz)
+      a.add(jar,'clay',dx*dz>0?0xc1a893:0xf6d9bb)
+      a.cylinder(xx,top-.135,zz,r*.49,r*.41,.013,12,'dark',0x30271e)
+      const band=new T.TorusGeometry(r,.018,4,16)
+      band.rotateX(Math.PI/2);band.translate(xx,y+.22+(h-.22)*.57,zz)
+      a.add(band,'trim',tint.teal)
+    }
+    return true
+  }
+  return false
+}
+
+function utilities(a:CityArt,s:QasrSolid,variant:number){
+  const {x,z,w,d,h}=s, y=(s.y??0)+h, sign=z<0?-1:1
+  const zz=z+sign*(d/2+.055)
+  const pipeX=x+w*.42
+  a.box(x,.45,z,w+.036,.91,d+.036,'rubble',0xcabdab)
+  a.box(x,.936,z,w+.077,.085,d+.077,'limestone',0xd8c6b0)
+  // Drain and collars at the external corner.
+  a.cylinder(pipeX,y*.5,zz,.059,.059,y+.06,10,'dark',0x4d4641)
+  for(let i=0;i<4;i++)a.cylinder(pipeX,.23+i*y*.3,zz,.073,.073,.086,10,'trim',0x897463)
+  if (variant%3===0){
+    const cx=x-w*.21, cz=z+d*.11
+    a.cylinder(cx,y+.84,cz,.69,.76,1.52,20,'dark',0x455158)
+    for(const t of [.18,.47,1.18,1.53]) a.cylinder(cx,y+t,cz,.77-.042*t,.77-.042*t,.07,20,'trim',0x586165)
+    a.cylinder(cx,y+1.68,cz,.34,.69,.16,20,'dark',0x384248)
+    a.cylinder(cx,y+1.79,cz,.3,.3,.09,18,'trim',0x505c5f)
+    a.cylinder(cx+.74,y+.51,cz,.046,.046,1.05,9,'trim',0x966f4b)
+  } else if(variant%3===1) {
+    // Uneven roofline with aerials and small insulated terminals.
+    a.cylinder(x,y+1.1,z,.018,.036,2.2,8,'dark',0x373d40)
+    for(let j=0;j<3;j++)
+      a.box(x,y+1.46+j*.29,z,1.44-j*.27,.033,.036,'dark',0x454947,.84)
+  }
+  if(w>3.1 && variant%2===0) {
+    const cx=x-w*.24,cy=y-1.97
+    a.box(cx,cy,zz+sign*.13,1.14,.68,.38,'trim',0xb7af9c)
+    const fanZ=zz+sign*.334
+    const fan = new T.CylinderGeometry(.278,.278,.047,20)
+    fan.rotateX(Math.PI/2);fan.translate(cx-.14,cy,fanZ)
+    a.add(fan,'dark',0x242c2e)
+    for(const r of [.085,.145,.2,.26]){
+      const grille=new T.TorusGeometry(r,.011,4,16)
+      grille.translate(cx-.14,cy,fanZ+.026*sign)
+      a.add(grille,'trim',0xaaa18d)
+    }
+    for(let j=0;j<7;j++) a.box(cx+.343,cy-.21+j*.07,fanZ,.29,.03,.021,'dark',0x424440)
+    for(const dx of [-.42,.42])a.box(cx+dx,cy-.37,zz+sign*.146,.065,.091,.45,'dark',0x51483c)
+  }
 }
 
 function crate(art: CityArt, s: QasrSolid) {
@@ -393,14 +532,135 @@ function panel(
   );
   // Recessed weathered shutters and a shallow sandstone sill. The detailed
   // aperture stays essentially flush; no fake door or player obstacle.
-  for (let k=0;k<4;k++) {
-    const u=(k-1.5)*w*.19;
-    art.box(x + Math.cos(ry)*u + frontX*.018,
-      y + h*.31, z-Math.sin(ry)*u + frontZ*.018,
-      w*.145, h*.55, .014, "wood", k%2 ? 0x776b56 : 0x665c4d, ry);
+  for (let k = 0; k < 4; k++) {
+    const u = (k - 1.5) * w * 0.19;
+    art.box(
+      x + Math.cos(ry) * u + frontX * 0.018,
+      y + h * 0.31,
+      z - Math.sin(ry) * u + frontZ * 0.018,
+      w * 0.145,
+      h * 0.55,
+      0.014,
+      "wood",
+      k % 2 ? 0x776b56 : 0x665c4d,
+      ry,
+    );
   }
-  art.box(x+frontX*.022,y+.025,z+frontZ*.022,w*1.15,.085,.07,"trim",tint.ochre,ry);
+  art.box(
+    x + frontX * 0.022,
+    y + 0.025,
+    z + frontZ * 0.022,
+    w * 1.24,
+    0.104,
+    0.18,
+    "limestone",
+    tint.ochre,
+    ry,
+  );
+}
 
+// Alternate between shuttered arches and deeper casements. Sills, braces
+// and balcony rails sit above the walkable space.
+function casement(
+  art: CityArt,
+  x: number,
+  y: number,
+  z: number,
+  ry: number,
+  accent: number,
+  balcony: boolean,
+) {
+  function block(
+    u: number,
+    v: number,
+    t: number,
+    w: number,
+    h: number,
+    d: number,
+    finish: Finish,
+    c: number,
+  ) {
+    art.box(
+      x + Math.cos(ry) * u + Math.sin(ry) * t,
+      y + v,
+      z - Math.sin(ry) * u + Math.cos(ry) * t,
+      w,
+      h,
+      d,
+      finish,
+      c,
+      ry,
+    );
+  }
+  block(0, 0.55, 0.018, 0.96, 1.29, 0.058, "dark", 0x1b2326);
+  block(0, 0.55, 0.06, 0.044, 1.17, 0.048, "cedar", 0x957f6c);
+  block(0, 0.85, 0.063, 0.87, 0.047, 0.045, "cedar", 0x957f6c);
+  block(0, 1.21, 0.09, 1.25, 0.126, 0.22, "limestone", 0xddd4c3);
+  block(0, -0.071, 0.102, 1.33, 0.146, 0.26, "limestone", 0xd6c6ab);
+  for (const s of [-1, 1]) {
+    block(s * 0.49, 0.56, 0.05, 0.077, 1.22, 0.11, "trim", tint.ochre);
+    block(s * 0.77, 0.524, 0.029, 0.44, 1.11, 0.066, "cedar", accent);
+    for (let i = 0; i < 6; i++)
+      block(
+        s * 0.77,
+        0.083 + i * 0.171,
+        0.069,
+        0.34,
+        0.112,
+        0.058,
+        "wood",
+        accent,
+      );
+  }
+  if (!balcony) return;
+  block(0, -0.1, 0.32, 1.92, 0.17, 0.69, "limestone", 0xcfc0ac);
+  block(0, 0.59, 0.65, 1.9, 0.05, 0.058, "dark", 0x363738);
+  block(0, 0.13, 0.65, 1.9, 0.025, 0.039, "dark", 0x343338);
+  for (const s of [-1, 1]) {
+    block(s * 0.89, 0.59, 0.35, 0.052, 0.055, 0.61, "dark", 0x383939);
+    block(s * 0.734, -0.227, 0.19, 0.128, 0.213, 0.429, "stone", 0xd3c5ac);
+  }
+  for (let i = -5; i <= 5; i++)
+    block(i * 0.18, 0.29, 0.644, 0.023, 0.61, 0.024, "dark", 0x303335);
+}
+function streetDoor(
+  art: CityArt,
+  x: number,
+  z: number,
+  ry: number,
+  accent: number,
+) {
+  const put = (
+    u: number,
+    y: number,
+    f: number,
+    w: number,
+    h: number,
+    d: number,
+    finish: Finish,
+    color: number,
+  ) =>
+    art.box(
+      x + Math.cos(ry) * u + Math.sin(ry) * f,
+      y,
+      z - Math.sin(ry) * u + Math.cos(ry) * f,
+      w,
+      h,
+      d,
+      finish,
+      color,
+      ry,
+    );
+  put(0, 1.04, 0.04, 1.33, 2.1, 0.085, "dark", 0x231e18);
+  for (const s of [-1, 1]) {
+    put(0.635 * s, 1.06, 0.08, 0.113, 2.11, 0.135, "limestone", 0xf3e7d8);
+    put(0.291 * s, 1.02, 0.089, 0.558, 2.028, 0.051, "cedar", accent);
+    for (const y of [0.22, 1.01, 1.84])
+      put(s * 0.293, y, 0.125, 0.51, 0.077, 0.054, "wood", accent);
+    put(0.121 * s, 1.11, 0.139, 0.043, 0.167, 0.033, "dark", 0x342d21);
+  }
+  put(0, 2.14, 0.122, 1.58, 0.166, 0.231, "stone", 0xcbc1af);
+  put(0, 0.051, 0.086, 1.42, 0.099, 0.156, "limestone", 0xe8cda3);
 }
 
 function facade(art: CityArt, s: QasrSolid, accent: number) {
@@ -463,33 +723,58 @@ function facade(art: CityArt, s: QasrSolid, accent: number) {
         tint.ochre,
       );
     }
-    // Rooftop battlement silhouettes, entirely above the architectural volume.
-    const nx = Math.max(2, Math.floor(s.w / 1.7)),
-      nz = Math.max(2, Math.floor(s.d / 1.7));
-    for (let i = 0; i < nx; i++)
-      for (const k of [-1, 1])
+    // Some roofs have a plain parapet. Keep battlements on the older blocks.
+    if (s.w < 5.2) {
+      for (const sign of [-1, 1]) {
         art.box(
-          s.x - s.w * 0.5 + (i + 0.5) * (s.w / nx),
-          top + 0.14,
-          s.z + k * (s.d * 0.5 - trimW),
-          (s.w / nx) * 0.63,
-          0.3,
+          s.x,
+          top + 0.128,
+          s.z + sign * (s.d / 2 - trimW),
+          s.w,
+          0.26,
           trimW * 2,
-          "stone",
-          tint.ochre,
+          "limestone",
+          0xdbccba,
         );
-    for (let i = 0; i < nz; i++)
-      for (const k of [-1, 1])
         art.box(
-          s.x + k * (s.w * 0.5 - trimW),
-          top + 0.14,
-          s.z - s.d * 0.5 + (i + 0.5) * (s.d / nz),
+          s.x + sign * (s.w / 2 - trimW),
+          top + 0.128,
+          s.z,
           trimW * 2,
-          0.3,
-          (s.d / nz) * 0.63,
-          "stone",
-          tint.ochre,
+          0.26,
+          s.d,
+          "limestone",
+          0xdbccba,
         );
+      }
+    } else {
+      const nx = Math.max(2, Math.floor(s.w / 1.7)),
+        nz = Math.max(2, Math.floor(s.d / 1.7));
+      for (let i = 0; i < nx; i++)
+        for (const k of [-1, 1])
+          art.box(
+            s.x - s.w * 0.5 + (i + 0.5) * (s.w / nx),
+            top + 0.14,
+            s.z + k * (s.d * 0.5 - trimW),
+            (s.w / nx) * 0.63,
+            0.3,
+            trimW * 2,
+            "stone",
+            tint.ochre,
+          );
+      for (let i = 0; i < nz; i++)
+        for (const k of [-1, 1])
+          art.box(
+            s.x + k * (s.w * 0.5 - trimW),
+            top + 0.14,
+            s.z - s.d * 0.5 + (i + 0.5) * (s.d / nz),
+            trimW * 2,
+            0.3,
+            (s.d / nz) * 0.63,
+            "stone",
+            tint.ochre,
+          );
+    }
   }
   for (const face of [0, 1, 2, 3]) {
     const ry = (face * Math.PI) / 2,
@@ -497,7 +782,21 @@ function facade(art: CityArt, s: QasrSolid, accent: number) {
       signZ = Math.cos(ry);
     const span = face % 2 ? s.d : s.w,
       thickness = face % 2 ? s.w : s.d;
-    const rows = s.h > 5.1 ? 2 : 1,
+    const variant = Math.abs(Math.floor(s.x * 2.7 + s.z * 1.7) + face * 5);
+    if (
+      span > 2.42 &&
+      !y &&
+      s.h > 3.32 &&
+      (variant % 3 === 0 || (s.id === "north-watch" && face === 2))
+    )
+      streetDoor(
+        art,
+        s.x + (signX * thickness) / 2,
+        s.z + (signZ * thickness) / 2,
+        ry,
+        variant % 2 ? accent : 0xb49373,
+      );
+    const rows = s.h > 6.15 ? 2 : 1,
       count = Math.max(1, Math.floor(span / 2.5));
     for (let row = 0; row < rows; row++)
       for (let i = 0; i < count; i++) {
@@ -505,9 +804,24 @@ function facade(art: CityArt, s: QasrSolid, accent: number) {
         const wx = s.x + signX * (thickness / 2 + 0.028) + Math.cos(ry) * u;
         const wz = s.z + signZ * (thickness / 2 + 0.028) - Math.sin(ry) * u;
         const wy =
-          y + (rows === 2 ? 2.45 + row * 2.15 : Math.max(1.95, s.h * 0.48));
+          y + (rows === 2 ? 2.52 + row * 1.94 : Math.max(2.49, s.h * 0.48));
         const h = Math.min(1.12, top - wy - 0.26);
-        if (h > 0.5)
+        if (
+          h >= 1.04 &&
+          top - wy > 1.82 &&
+          (variant + row) % 3 !== 0 &&
+          span / count > 2.11
+        ) {
+          casement(
+            art,
+            wx,
+            wy,
+            wz,
+            ry,
+            accent,
+            (variant + i) % 3 === 1 && wy > 2.62,
+          );
+        } else if (h > 0.5)
           panel(
             art,
             wx,
@@ -516,7 +830,7 @@ function facade(art: CityArt, s: QasrSolid, accent: number) {
             Math.min(0.74, (span / count) * 0.44),
             h,
             ry,
-            0x514b44,
+            0x292d2e,
           );
       }
   }
@@ -750,29 +1064,79 @@ function palm(
     0x927249,
     true,
   );
+  for (let i = 1; i < height * 4.3; i++) {
+    const p = curve.getPoint(i / (height * 4.3));
+    art.cylinder(
+      p.x,
+      p.y,
+      p.z,
+      0.18,
+      0.145,
+      0.16,
+      8,
+      "cedar",
+      i % 2 ? 0xa78f74 : 0x9b8668,
+    );
+  }
   // Narrow feathered palms instead of uniformly solid banana-like blades.
-  // One merged leaf batch: 9 stems, paired leaflets, around 450 triangles/tree.
-  for (let i=0;i<9;i++) {
-    const theta=i*tau/9+rng()*.3, size=1.5+rng()*.7;
-    const dir=new V(Math.cos(theta),0,Math.sin(theta)), side=new V(-dir.z,0,dir.x);
-    const center=(t:number)=>tip.clone().addScaledVector(dir,t*size).add(new V(0,.66*Math.sin(t*Math.PI)-t*t*.72,0));
-    const p:number[]=[], uv:number[]=[];
-    const tri=(a:T.Vector3,b:T.Vector3,c:T.Vector3)=>{p.push(...a.toArray(),...b.toArray(),...c.toArray());uv.push(0,0,.5,1,1,0);};
-    for(let j=0;j<10;j++) {
-      const t=j/10,c=center(t), next=center((j+1)/10), w=.023*(1-t*.7);
-      const a=c.clone().addScaledVector(side,-w),b=c.clone().addScaledVector(side,w),d=next.clone().addScaledVector(side,w*.9),e=next.clone().addScaledVector(side,-w*.9);
-      tri(a,b,d);tri(a,d,e);
-      if(!j)continue;
-      for(const sign of [-1,1]){
-        const l=Math.sin(t*Math.PI)*(.38+.08*rng())*(1-t*.3), leafTip=c.clone().addScaledVector(side,sign*l).addScaledVector(dir,l*.45);
-        leafTip.y-=l*.4;
-        const baseA=c.clone().addScaledVector(dir,-.034),baseB=c.clone().addScaledVector(dir,.035),mid=c.clone().lerp(leafTip,.56);
-        mid.y+=.05; const midA=mid.clone().addScaledVector(dir,-.027),midB=mid.clone().addScaledVector(dir,.036);
-        tri(baseA,baseB,midB);tri(baseA,midB,midA);tri(midA,midB,leafTip);
+  // One merged leaf batch: 14 stems and paired leaflets.
+  for (let i = 0; i < 14; i++) {
+    const theta = i * 2.4 + rng() * 0.3,
+      size = 1.69 + rng() * 0.86;
+    const dir = new V(Math.cos(theta), 0, Math.sin(theta)),
+      side = new V(-dir.z, 0, dir.x);
+    const center = (t: number) =>
+      tip
+        .clone()
+        .addScaledVector(dir, t * size)
+        .add(
+          new V(
+            0,
+            0.82 * Math.sin(t * Math.PI) + t * t * ((i % 3) * 0.94 - 1.42),
+            0,
+          ),
+        );
+    const p: number[] = [],
+      uv: number[] = [];
+    const tri = (a: T.Vector3, b: T.Vector3, c: T.Vector3) => {
+      p.push(...a.toArray(), ...b.toArray(), ...c.toArray());
+      uv.push(0, 0, 0.5, 1, 1, 0);
+    };
+    for (let j = 0; j < 10; j++) {
+      const t = j / 10,
+        c = center(t),
+        next = center((j + 1) / 10),
+        w = 0.023 * (1 - t * 0.7);
+      const a = c.clone().addScaledVector(side, -w),
+        b = c.clone().addScaledVector(side, w),
+        d = next.clone().addScaledVector(side, w * 0.9),
+        e = next.clone().addScaledVector(side, -w * 0.9);
+      tri(a, b, d);
+      tri(a, d, e);
+      if (!j) continue;
+      for (const sign of [-1, 1]) {
+        const l = Math.sin(t * Math.PI) * (0.49 + 0.12 * rng()) * (1 - t * 0.3),
+          leafTip = c
+            .clone()
+            .addScaledVector(side, sign * l)
+            .addScaledVector(dir, l * 0.45);
+        leafTip.y -= l * 0.4;
+        const baseA = c.clone().addScaledVector(dir, -0.063),
+          baseB = c.clone().addScaledVector(dir, 0.065),
+          mid = c.clone().lerp(leafTip, 0.56);
+        mid.y += 0.05;
+        const midA = mid.clone().addScaledVector(dir, -0.054),
+          midB = mid.clone().addScaledVector(dir, 0.066);
+        tri(baseA, baseB, midB);
+        tri(baseA, midB, midA);
+        tri(midA, midB, leafTip);
       }
     }
-    const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(p,3));g.setAttribute("uv",new T.Float32BufferAttribute(uv,2));g.computeVertexNormals();
-    art.add(g,"leaf",i%2?0x5d7144:0x788e52,true);
+    const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.Float32BufferAttribute(p, 3));
+    g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+    g.computeVertexNormals();
+    art.add(g, "leaf", i % 2 ? 0x5d7144 : 0x788e52, true);
   }
 }
 
@@ -902,22 +1266,61 @@ function overhead(art:CityArt,a:T.Vector3,b:T.Vector3,drop:number) {
 // where the dynamic shadow map is disabled. Draw once at map construction.
 function groundOcclusion(scene:T.Scene) {
   const tex=texture(c=>{
-    const scale=c.canvas.width/100
-    c.scale(scale,scale)
-    c.translate(50,50)
-    for(const s of QASR_SOLIDS){
-      if((s.y??0)>.03||s.kind==='step')continue
-      const depth=s.h>2.5?1.1:.51
-      for(let j=1;j<=9;j++){
-        const pad=depth*(j/9)**2
-        c.fillStyle='rgba(28,19,14,'+(.079-j*.007)+')'
-        c.fillRect(s.x-s.w/2-pad,s.z-s.d/2-pad,s.w+pad*2,s.d+pad*2)
+    const scale = c.canvas.width / 100;
+    c.scale(scale, scale);
+    c.translate(50, 50);
+    // Mottled dust accumulation across the walkways and the edges of paving.
+    const rng = random(827);
+    for (let i = 0; i < 620; i++) {
+      const x = rng() * 94 - 47,
+        z = rng() * 82 - 41,
+        r = 0.3 + rng() * 3.5;
+      const stain = c.createRadialGradient(x, z, 0, x, z, r);
+      stain.addColorStop(0, "rgba(63,47,38,.148)");
+      stain.addColorStop(1, "rgba(63,47,38,0)");
+      c.fillStyle = stain;
+      c.fillRect(x - r, z - r, r * 2, r * 2);
+    }
+    for (const [x, z, heading] of [
+      [1, -31, 0.9],
+      [-4, 33, 1.52],
+      [7, 2, 1.4],
+      [20, -14, 0.16],
+      [-16, 10, 0.89],
+    ]) {
+      c.save();
+      c.translate(x, z);
+      c.rotate(heading);
+      for (const sign of [-1, 1])
+        for (let i = -49; i <= 49; i++) {
+          c.fillStyle = "rgba(58,43,33," + (0.055 + rng() * 0.14) + ")";
+          c.fillRect(
+            i * 0.182,
+            sign * 0.71 + 0.02 * rng() + i * i * 0.00027,
+            0.112,
+            0.166,
+          );
+        }
+      c.restore();
+    }
+    for (const s of QASR_SOLIDS) {
+      if ((s.y ?? 0) > 0.03 || s.kind === "step") continue;
+      const depth = s.h > 2.5 ? 1.47 : 0.67;
+      for (let j = 1; j <= 9; j++) {
+        const pad = depth * (j / 9) ** 2;
+        c.fillStyle = "rgba(28,19,14," + (0.11 - j * 0.009) + ")";
+        c.fillRect(
+          s.x - s.w / 2 - pad,
+          s.z - s.d / 2 - pad,
+          s.w + pad * 2,
+          s.d + pad * 2,
+        );
       }
     }
-    for(const s of QASR_SOLIDS){
-      if(s.kind!=='arch')continue
-      c.fillStyle='rgba(28,25,22,.21)'
-      c.fillRect(s.x-s.w/2,s.z-s.d/2,s.w,s.d)
+    for (const s of QASR_SOLIDS) {
+      if (s.kind !== "arch") continue;
+      c.fillStyle = "rgba(28,25,22,.21)";
+      c.fillRect(s.x - s.w / 2, s.z - s.d / 2, s.w, s.d);
     }
   },1024)
   tex.flipY=true
@@ -1228,14 +1631,14 @@ function fencedScreen(art: CityArt, s: QasrSolid) {
 export class QasrMap {
   surfaces = new Map<number, Surface>();
   targets: { mesh: T.Mesh; collider: R.Collider }[] = [];
-  sun = new T.DirectionalLight(0xffefd7, 2.55);
+  sun = new T.DirectionalLight(0xfff1de, 3.48);
   constructor(scene: T.Scene, world: R.World) {
     const art = new CityArt(scene);
-    scene.fog = new T.Fog(0xd0c8b7, 64, 135);
+    scene.fog = new T.Fog(0xc9ccd1, 17, 93);
     sky(scene);
-    scene.add(new T.HemisphereLight(0xc9def0, 0x9d8b73, .94), this.sun);
-    scene.environmentIntensity = 0.37;
-    this.sun.position.set(-60, 53, -43);
+    scene.add(new T.HemisphereLight(0xc0daff, 0xdebaa1, 0.91), this.sun);
+    scene.environmentIntensity = 0.219;
+    this.sun.position.set(-48, 47, 61);
     this.sun.castShadow = true;
     Object.assign(this.sun.shadow.camera, {
       left: -64,
@@ -1274,7 +1677,11 @@ export class QasrMap {
           s.z,
         ),
       );
-      this.surfaces.set(c.handle, s.kind === "cover" ? "wood" : "stone");
+      const crateCover =
+        s.kind === "cover" &&
+        !/-(planter|vats|jars)$/.test(s.id) &&
+        !["ct-cover-w", "t-cover-e"].includes(s.id);
+      this.surfaces.set(c.handle, crateCover ? "wood" : "stone");
     }
     // Paved central plaza, courtyards, elevated market and the walkways
     // are laid over the sand; thin floor sheets are not colliders.
@@ -1300,8 +1707,9 @@ export class QasrMap {
             ? tint.pale
             : variation < 0.65
               ? tint.sandstone
-              : 0xd3b99a;
+              : 0xc3b7aa;
       if (s.kind === "cover") {
+        if (streetCover(art, s)) continue;
         if (s.id.includes("stall"))
           marketStall(art, s, s.x < 0 ? tint.teal : tint.terra);
         else if (["ct-cover-w", "t-cover-e"].includes(s.id)) {
@@ -1325,29 +1733,67 @@ export class QasrMap {
         fencedScreen(art, s);
         continue;
       }
-      const districtColor = s.id.startsWith("indigo") || s.id.startsWith("canal-")
-        ? 0xb0b9ba
-        : s.id.startsWith("arcade") || s.id.startsWith("caravan-")
-          ? 0xd1ae92
-          : s.id.startsWith("bathhouse")
-            ? 0xc1bba4
-            : color;
-      const plastered = s.kind !== "step" && s.kind !== "terrace" && s.kind !== "well" && s.kind !== "column" && s.kind !== "arch" && s.kind !== "wall" && (variation < .68 || s.id.startsWith("bathhouse"));
-      const upper=s.kind==="arch" && s.h>2 && s.id.endsWith("-roof")
-      const surface:Finish = s.id.startsWith("ridge-") ? "rubble"
-        : s.id==="saffron-roof" || (plastered && s.x>12 && variation<.4) ? "clay"
-        : upper || plastered ? "plaster"
-        : s.kind==="wall"||s.kind==="building" ? "limestone" : "stone"
-      const tintColor=surface==="rubble"||surface==="limestone"?0xfff5e6:surface==="clay"?0xffe6c6:districtColor
-      art.box(s.x,y+s.h/2,s.z,s.w,s.h,s.d,surface,tintColor)
-      if(upper) {
-        upperStorey(art,s,s.id==="customs-roof"?tint.terra:tint.teal)
-        continue
+      const districtColor =
+        s.id.startsWith("indigo") || s.id.startsWith("canal-")
+          ? 0xb0b9ba
+          : s.id.startsWith("arcade") || s.id.startsWith("caravan-")
+            ? 0xd1ae92
+            : s.id.startsWith("bathhouse")
+              ? 0xc1bba4
+              : color;
+      const plastered =
+        s.kind !== "step" &&
+        s.kind !== "terrace" &&
+        s.kind !== "well" &&
+        s.kind !== "column" &&
+        s.kind !== "arch" &&
+        s.kind !== "wall" &&
+        (variation < 0.79 ||
+          s.id === "gatehouse-east" ||
+          s.id.startsWith("bathhouse"));
+      const upper = s.kind === "arch" && s.h > 2 && s.id.endsWith("-roof");
+      const surface: Finish = s.id.startsWith("ridge-")
+        ? "rubble"
+        : s.id === "saffron-roof" || (plastered && s.x > 12 && variation < 0.4)
+          ? "clay"
+          : upper || plastered
+            ? "plaster"
+            : s.kind === "wall" || s.kind === "building"
+              ? "limestone"
+              : "stone";
+      const tintColor =
+        surface === "rubble" || surface === "limestone"
+          ? 0xe6e1d9
+          : surface === "clay"
+            ? 0xead6c9
+            : districtColor;
+      art.box(s.x, y + s.h / 2, s.z, s.w, s.h, s.d, surface, tintColor);
+      if (upper) {
+        upperStorey(art, s, s.id === "customs-roof" ? tint.terra : tint.teal);
+        continue;
       }
-      if(/^(clock|customs|saffron)-/.test(s.id)&&s.kind==="wall"){
-        art.box(s.x,.44,s.z,s.w+.024,.88,s.d+.024,"rubble",0xc7b29b)
-        art.box(s.x,.91,s.z,s.w+.049,.084,s.d+.049,"trim",s.x>0?tint.terra:tint.teal)
-        continue
+      if (/^(clock|customs|saffron)-/.test(s.id) && s.kind === "wall") {
+        art.box(
+          s.x,
+          0.44,
+          s.z,
+          s.w + 0.024,
+          0.88,
+          s.d + 0.024,
+          "rubble",
+          0xc7b29b,
+        );
+        art.box(
+          s.x,
+          0.91,
+          s.z,
+          s.w + 0.049,
+          0.084,
+          s.d + 0.049,
+          "trim",
+          s.x > 0 ? tint.terra : tint.teal,
+        );
+        continue;
       }
       if (s.kind === "step") {
         art.box(s.x, top + 0.004, s.z, s.w, 0.008, s.d, "paving", tint.pale);
@@ -1478,6 +1924,7 @@ export class QasrMap {
       }
       const zoneAccent = s.z < 0 ? tint.teal : tint.terra;
       facade(art, s, zoneAccent);
+      utilities(art, s, Math.floor(variation * 1000));
       if (s.z > 8 && s.h > 3.9 && s.w > 3.2) awning(art, s, 0, tint.terra);
       else if (s.x > 10 && s.z < -4 && s.h > 3.9 && s.w > 3.2)
         awning(art, s, 0, tint.terra);
@@ -1518,30 +1965,96 @@ export class QasrMap {
       [-32.8, 41.0],
       [22.0, 38.0],
       [-10.0, 47.0],
-      [2.4,-40.0],
+      [2.4, -40.0],
     ].entries())
       palm(art, p[0], p[1], 0, 5.9 + (i % 3) * 0.65, 130 + i * 19);
     // Continuous eroded desert skyline beyond the playable perimeter; avoid
     // the repeated faceted cone silhouettes of the early graybox.
-    const ridge = new T.BufferGeometry(), rp:number[]=[], ru:number[]=[], ri:number[]=[];
-    for(let i=0;i<=128;i++) {
-      const a=i/128*tau, h=4.5+2.6*Math.sin(a*3+1.6)+1.2*Math.sin(a*8-.4)+.75*Math.sin(a*19);
-      for (const [radius,height] of [[73,0],[83,Math.max(1.7,h)],[99,0]]) {
-        rp.push(Math.cos(a)*radius,height,Math.sin(a)*radius);ru.push(i/128,height/8);
+    const ridge = new T.BufferGeometry(),
+      rp: number[] = [],
+      ru: number[] = [],
+      ri: number[] = [];
+    for (let i = 0; i <= 128; i++) {
+      const a = (i / 128) * tau,
+        h =
+          4.5 +
+          2.6 * Math.sin(a * 3 + 1.6) +
+          1.2 * Math.sin(a * 8 - 0.4) +
+          0.75 * Math.sin(a * 19);
+      for (const [radius, height] of [
+        [73, 0],
+        [83, Math.max(1.7, h)],
+        [99, 0],
+      ]) {
+        rp.push(Math.cos(a) * radius, height, Math.sin(a) * radius);
+        ru.push(i / 128, height / 8);
       }
-      if(i)for(let k=0;k<2;k++){const a=i*3+k,b=a-3;ri.push(b,a,a+1,b,a+1,b+1);}
+      if (i)
+        for (let k = 0; k < 2; k++) {
+          const a = i * 3 + k,
+            b = a - 3;
+          ri.push(b, a, a + 1, b, a + 1, b + 1);
+        }
     }
-    ridge.setAttribute("position",new T.Float32BufferAttribute(rp,3)); ridge.setAttribute("uv",new T.Float32BufferAttribute(ru,2));ridge.setIndex(ri);ridge.computeVertexNormals();
-    art.add(ridge,"sand",0xbba68c);
+    ridge.setAttribute("position", new T.Float32BufferAttribute(rp, 3));
+    ridge.setAttribute("uv", new T.Float32BufferAttribute(ru, 2));
+    ridge.setIndex(ri);
+    ridge.computeVertexNormals();
+    art.add(ridge, "sand", 0xbba68c);
     districtArt(art);
+    // Cloth lines between buildings, with a parabolic sag and uneven hems.
+    for (const [x0, z0, x1, z1, y] of [
+      [-5.22, -12.3, 6.45, -14.5, 5.62],
+      [-9.74, 16.9, 0.51, 18.3, 4.52],
+      [-5.21, -21.6, 8.52, -25.1, 5.1],
+    ]) {
+      const onLine = (t: number) =>
+        new V(x0 + (x1 - x0) * t, y - 2.37 * t * (1 - t), z0 + (z1 - z0) * t);
+      art.add(
+        new T.TubeGeometry(
+          new T.CatmullRomCurve3([0, 0.25, 0.5, 0.75, 1].map(onLine)),
+          14,
+          0.019,
+          5,
+          false,
+        ),
+        "dark",
+        0x35312d,
+      );
+      for (let j = 0; j < 5; j++) {
+        const canvas = new T.PlaneGeometry(1, 1, 7, 5);
+        const pts = canvas.attributes.position;
+        const height = 0.6 + rng() * 0.53;
+        for (let v = 0; v < pts.count; v++) {
+          const u = pts.getX(v),
+            fall = 0.5 - pts.getY(v),
+            at = onLine(0.23 + j * 0.122 + u * 0.094);
+          pts.setXYZ(
+            v,
+            at.x + 0.1 * fall,
+            at.y - fall * height,
+            at.z +
+              fall * 0.26 +
+              Math.sin(17 * u + fall) * (0.03 + 0.037 * fall),
+          );
+        }
+        canvas.computeVertexNormals();
+        art.add(
+          canvas,
+          "cloth",
+          [0xcfc0a7, 0x805549, 0x736855, 0xb3ada1, 0x526265][j],
+          true,
+        );
+      }
+    }
     art.finish();
-    groundOcclusion(scene)
-    label(scene,"← A",2.26,1.66,-26.36,"#f8ae68",Math.PI,false)
-    label(scene,"B →",.34,1.66,-26.36,"#83d6e5",Math.PI,false)
-    label(scene,"← B",-2.35,1.56,13.775,"#83d6e5",0,false)
-    label(scene,"A →",-.47,1.56,13.775,"#f8ae68",0,false)
-    label(scene,"B",-5.19,1.62,-12.1,"#83d6e5",Math.PI/2,false)
-    label(scene,"A",6.53,1.62,-16.8,"#f8ae68",-Math.PI/2,false)
+    groundOcclusion(scene);
+    label(scene, "← A", 2.26, 1.66, -26.36, "#f8ae68", Math.PI, false);
+    label(scene, "B →", 0.34, 1.66, -26.36, "#83d6e5", Math.PI, false);
+    label(scene, "← B", -2.35, 1.56, 13.775, "#83d6e5", 0, false);
+    label(scene, "A →", -0.47, 1.56, 13.775, "#f8ae68", 0, false);
+    label(scene, "B", -5.19, 1.62, -12.1, "#83d6e5", Math.PI / 2, false);
+    label(scene, "A", 6.53, 1.62, -16.8, "#f8ae68", -Math.PI / 2, false);
     for (const zone of QASR_ZONES) {
       if (!["a", "b", "ct", "t", "mid"].includes(zone.id)) continue;
       let groundY = 0;

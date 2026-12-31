@@ -3,7 +3,7 @@ import { marksman } from './marksman'
 import { compact } from './compact'
 import { shotgun } from './shotguns'
 import * as T from 'three'
-import { ak, usp, knife } from '../tools/weapons'
+import { ak, usp } from '../tools/weapons'
 import { shadeWeapon } from './weapon-finishes'
 import { Sculpt, neutral, type Palette, type Point } from './sculpt'
 export type { Point } from './sculpt'
@@ -18,7 +18,7 @@ type SideArt = {
 }
 const pistols: Record<string, SideArt> = {
   deagle: {
-    shell: 0x454c50,
+    shell: 0x35373b,
     metal: 0x6a7074,
     trim: 0x292f32,
     palm: 1.05,
@@ -105,7 +105,7 @@ function handgun(id: string): HeldArtProp {
   const palette: Palette = {
     shell: d.shell,
     metal: heavy
-      ? 0xbfc6ce
+      ? 0x54575d
       : wheel
         ? 0x78838a
         : id === 'dualies'
@@ -250,19 +250,59 @@ function handgun(id: string): HeldArtProp {
         0,
         0.19,
       )
-      for (let j = 0; j < 7; j++)
+      frame.form(
+        'shell',
+        [
+          [z + 0.37, 0.78, 0.23, 2.69],
+          [z + 1.6, 0.93, 0.37, 2.77],
+          [-9.26, 0.99, 0.41, 2.83],
+          [-8.23, 0.76, 0.19, 2.74],
+        ],
+        0.47,
+      )
+      for (const sign of [-1, 1]) {
         frame.profile(
-          'metal',
+          'dark',
           [
-            [-20 + j * 1.63, 2.65],
-            [-19.8 + j * 1.63, 3.27],
-            [-18.87 + j * 1.63, 3.27],
-            [-18.63 + j * 1.63, 2.65],
+            [z + 0.86, 1.25],
+            [z + 1.41, 1.49],
+            [-9.63, 1.64],
+            [-9.36, 1.37],
           ],
-          2.16,
-          0,
-          0.058,
+          0.08,
+          sign * 1.92,
+          0.027,
         )
+        slide.profile(
+          'shell',
+          [
+            [0.76, 1.29],
+            [1.83, 2.41],
+            [3.77, 2.31],
+            [4.29, 1.48],
+            [3.99, 0.91],
+            [2.6, 0.73],
+          ],
+          0.44,
+          sign * 1.92,
+          0.13,
+        )
+        slide.tube('dark', [sign * 2.23, 1.51, 3.04], 0.62, 0.29, 'x', 18)
+        slide.tube('metal', [sign * 2.41, 1.51, 3.04], 0.39, 0.1, 'x', 18)
+      }
+      frame.profile(
+        'dark',
+        [
+          [2.71, 0.47],
+          [4.56, 0.35],
+          [5.25, 2.08],
+          [4.66, 2.43],
+          [3.52, 1.93],
+        ],
+        1.07,
+        0,
+        0.14,
+      )
       slide.swell(
         'metal',
         [
@@ -525,13 +565,13 @@ function handgun(id: string): HeldArtProp {
   return { body, muzzle, primary, magContact }
 }
 
-function curvedBlade(): HeldArtProp {
-  const id = 'knife-t'
+function serviceBlade(id: 'knife-t' | 'knife-ct'): HeldArtProp {
+  const olive = id === 'knife-t'
   const p: Palette = {
     ...neutral,
     shell: 0x3f3c35,
-    metal: 0xbdb6a8,
-    trim: 0x655440,
+    metal: 0xb6bac0,
+    trim: olive ? 0x535740 : 0x36393a,
     dark: 0x222729,
   }
   const c = new Sculpt(p)
@@ -581,13 +621,13 @@ function curvedBlade(): HeldArtProp {
   // Flat ground facets on both sides meet along the keen edge. Each station
   // gives a contour along the spine and belly, including the clipped point.
   const stations: [number, number, number][] = [
-    [-6.64, 1.41, -1.48],
-    [-8.11, 1.58, -1.46],
-    [-9.13, 1.56, -1.93],
-    [-13, 1.79, -2.38],
-    [-17, 2.21, -1.84],
-    [-21, 2.53, -0.42],
-    [-26, 3.51, 3.49],
+    [-6.64, 1.58, -1.52],
+    [-8.4, 1.64, -1.47],
+    [-9.12, 1.64, -1.81],
+    [-17.6, 1.64, -1.78],
+    [-20.94, 1.44, -1.34],
+    [-23.26, olive ? 1.27 : 0.96, -0.75],
+    [-26, 0.61, 0.58],
   ]
   c.blade(stations)
   c.profile(
@@ -603,7 +643,22 @@ function curvedBlade(): HeldArtProp {
     0,
     0.12,
   )
-  c.ring('metal', [0, 3.03, -6.37], 1.13, 0.203)
+  c.ring('shell', [0, 3.39, -6.37], 1.23, 0.287)
+  if (olive) c.tube('dark', [0, 0, 6.74], 1.45, 0.64)
+  for (let j = 0; j < 9; j++) {
+    const z = -9.62 - j * 1.01
+    c.profile(
+      'shell',
+      [
+        [z, 1.53],
+        [z - 0.09, 1.89],
+        [z - 0.64, 1.56],
+      ],
+      0.51,
+      0,
+      0.018,
+    )
+  }
   for (const s of [-1, 1]) {
     c.tube('metal', [s * 1.83, 0.11, 4.66], 0.36, 0.18, 'x')
     c.tube('dark', [s * 1.95, 0.11, 4.66], 0.19, 0.06, 'x')
@@ -612,9 +667,9 @@ function curvedBlade(): HeldArtProp {
       [
         [-9, 0.78],
         [-10, 1.23],
-        [-17.63, 1.71],
-        [-18.41, 1.34],
-        [-17, 0.97],
+        [-17.63, 1.19],
+        [-18.41, 0.81],
+        [-17, 0.49],
         [-10, 0.37],
       ],
       0.045,
@@ -644,10 +699,10 @@ export interface HeldArtProp {
   muzzleUncovered?: Point
 }
 /** Lightweight homegrown graphic props, composed only on first selection and reused. */
-function classicProp(id: 'ak47' | 'usp' | 'knife-ct'): HeldArtProp {
+function classicProp(id: 'ak47' | 'usp'): HeldArtProp {
   const source = new T.Group()
   source.name = id
-  const build = id === 'ak47' ? ak : id === 'usp' ? usp : knife
+  const build = id === 'ak47' ? ak : usp
   build(source)
   const body = Sculpt.classic(source)
   if (id === 'ak47')
@@ -658,15 +713,13 @@ function classicProp(id: 'ak47' | 'usp' | 'knife-ct'): HeldArtProp {
       support: [0, 0, -26.5],
       magContact: [0, -8, -1.6],
     }
-  if (id === 'usp')
-    return {
-      body,
-      muzzle: [0, 0.66, -32.55],
-      muzzleUncovered: [0, 0.66, -17],
-      primary: [0, -7, 1],
-      magContact: [0, -8.7, 1.2],
-    }
-  return { body, muzzle: [0, 0, -26], primary: [0, 0, 0] }
+  return {
+    body,
+    muzzle: [0, 0.66, -32.55],
+    muzzleUncovered: [0, 0.66, -17],
+    primary: [0, -7, 1],
+    magContact: [0, -8.7, 1.2],
+  }
 }
 export function makeHeldProp(id: string): HeldArtProp | null {
   const prop = buildProp(id)
@@ -674,8 +727,8 @@ export function makeHeldProp(id: string): HeldArtProp | null {
   return prop
 }
 function buildProp(id: string): HeldArtProp | null {
-  if (id === 'ak47' || id === 'usp' || id === 'knife-ct') return classicProp(id)
-  if (id === 'knife-t') return curvedBlade()
+  if (id === 'ak47' || id === 'usp') return classicProp(id)
+  if (id === 'knife-t' || id === 'knife-ct') return serviceBlade(id)
   if (['awp', 'scout', 'g3sg1'].includes(id)) return marksman(id)
   if (['p90', 'mp5', 'mp7', 'mac10', 'ump45'].includes(id)) return compact(id)
   if (['nova', 'spas', 'xm1014', 'sawedoff'].includes(id)) return shotgun(id)

@@ -17,7 +17,7 @@ const fresh = () => {
 }
 test('stable catalog IDs, valid shared UI categories, affordable options and team restrictions', () => {
   const ids =
-    'ak47 usp knife-ct knife-t deagle p250 dualies revolver famas m4 m4a1 akr12 galil awp scout g3sg1 sawedoff nova xm1014 spas m249 mp5 mp7 p90 mac10 ump45'.split(
+    'ak47 usp knife-ct knife-t deagle p250 dualies revolver famas m4 m4a1 m16 akr12 galil awp scout g3sg1 sawedoff nova xm1014 spas m249 mp5 mp7 p90 mac10 ump45'.split(
       ' ',
     )
   assert.deepEqual(new Set(WEAPONS.map((x) => x.id)), new Set(ids))

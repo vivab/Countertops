@@ -1,6 +1,7 @@
 /**
  * Rendering-only cadence. Medium keeps the last world shadow map on every
- * second displayed frame; high refreshes each frame and low renders no map.
+ * second displayed frame; high refreshes each frame and low skips refreshes.
+ * Qasr bakes static casters once on entry to low quality.
  * Physics/input/animation still update at their original rates.
  */
 export class ShadowCadence {

@@ -9,7 +9,7 @@ const icon = (id: string) =>
   readFileSync(new URL('../public/armory-icons/' + id + '.webp', import.meta.url))
 test('all catalogue items and objective have bounded transparent WebP art', () => {
   const ids = [...WEAPONS.map((w) => w.id), ...UTILITY_DEFS.map((u) => u.id), 'objective']
-  assert.equal(WEAPONS.length, 26)
+  assert.equal(WEAPONS.length, 27)
   let total = 0
   for (const id of ids) {
     const bytes = icon(id)

@@ -1,3 +1,4 @@
+import { bakeBotGear } from './bot-gear'
 import { bakeGear } from './bake-gear'
 import { bakeOcclusion } from './occlusion'
 import * as T from 'three'
@@ -44,6 +45,7 @@ actor(group(scene, 't'), false)
 batch(scene)
 scene.updateMatrixWorld()
 scene.children.forEach(bakeOcclusion)
+await bakeBotGear(scene)
 const glb = await new GLTFExporter().parseAsync(scene, {
   binary: true,
   trs: true,

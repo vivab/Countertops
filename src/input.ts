@@ -145,7 +145,7 @@ export class Controls {
       Array.from(keysDown).some((code) => (codes[code] ?? code) === action)
     const portrait = matchMedia('(orientation: portrait) and (hover: none)')
     const blocked = () =>
-      menu.open ||
+      menu.open || (el('result') as HTMLDialogElement).open ||
       document.hidden ||
       portrait.matches ||
       document.body.classList.contains('qasr-paused')

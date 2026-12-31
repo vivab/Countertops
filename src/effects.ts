@@ -206,7 +206,12 @@ export function unlock() {
   if (audio.state === 'suspended') void audio.resume()
 }
 const buffers = new Map<string, AudioBuffer>()
-export function fireSound(gun: WeaponDef, silencer: boolean, left: boolean) {
+export function fireSound(
+  gun: WeaponDef,
+  silencer: boolean,
+  left: boolean,
+  remote?: { gain: number; pan: number },
+) {
   if (!audio || gun.slot === 2) return
   const key = shotKey(gun, silencer)
   let clip = buffers.get(key)
@@ -222,7 +227,16 @@ export function fireSound(gun: WeaponDef, silencer: boolean, left: boolean) {
   const source = audio.createBufferSource()
   source.buffer = clip
   source.playbackRate.value = 1 + 0.048 * rand()
-  if (gun.id === 'dualies' && audio.createStereoPanner) {
+  if (remote) {
+    const gain = audio.createGain()
+    gain.gain.value = remote.gain
+    source.connect(gain)
+    if (audio.createStereoPanner) {
+      const p = audio.createStereoPanner()
+      p.pan.value = remote.pan
+      gain.connect(p).connect(audio.destination)
+    } else gain.connect(audio.destination)
+  } else if (gun.id === 'dualies' && audio.createStereoPanner) {
     const pan = audio.createStereoPanner()
     pan.pan.value = left ? -0.37 : 0.37
     source.connect(pan).connect(audio.destination)

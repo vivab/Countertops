@@ -24,6 +24,7 @@ import {
   type QasrParticipant,
   type QasrTeam,
 } from './qasr-match'
+import { QasrLighting } from './qasr-lighting'
 import { QasrMap } from './qasr-map'
 import { QasrBots, type QasrBot } from './qasr-bots'
 import type { QasrUI } from './qasr-ui'
@@ -46,7 +47,13 @@ interface GameSession {
   ui: QasrUI
 }
 
-export async function play({ mode, selectedTeam, canvas, control, ui }: GameSession) {
+export async function play({
+  mode,
+  selectedTeam,
+  canvas,
+  control,
+  ui,
+}: GameSession) {
   const battle =
     mode === 'tdm' ? new TeamBattle(selectedTeam, QASR_ZONES) : null
   const match =
@@ -153,6 +160,7 @@ export async function play({ mode, selectedTeam, canvas, control, ui }: GameSess
     world = new R.World({ x: 0, y: -9.81, z: 0 })
   const range = match ? new QasrMap(scene, world) : new Range(scene, world),
     player = new Player(world)
+  const cityLighting = match ? new QasrLighting(scene) : null
   const view = new View(make)
   const pmrem = new T.PMREMGenerator(renderer),
     room = new RoomEnvironment()
@@ -213,6 +221,7 @@ export async function play({ mode, selectedTeam, canvas, control, ui }: GameSess
   ]
   const fx = new Effects(scene, world)
   world.step()
+  let bakeCity = false
   let quality = -1,
     res = 1,
     dirty = false
@@ -221,7 +230,8 @@ export async function play({ mode, selectedTeam, canvas, control, ui }: GameSess
     if (q !== quality) {
       quality = q
       res = 1
-      renderer.shadowMap.enabled = q > 0
+      renderer.shadowMap.enabled = q > 0 || !!cityLighting
+      bakeCity = !!cityLighting && q === 0
       shadowCadence.reset()
       renderer.shadowMap.needsUpdate = false
       range.sun.shadow.mapSize.setScalar(q === 2 ? 2048 : 1024)
@@ -294,7 +304,7 @@ export async function play({ mode, selectedTeam, canvas, control, ui }: GameSess
     w.setTeamKnife(equipmentTeam())
     // Side-specific initial weapon; classic starts with this slot unavailable.
     w.equipWeapon(
-      match && equipmentTeam() === 0 ? (classic ? 'famas' : 'm4') : 'ak47',
+      equipmentTeam() === 0 ? (classic ? 'famas' : 'm4') : 'ak47',
       equipmentTeam(),
     )
     if (!classic) {
@@ -580,20 +590,71 @@ export async function play({ mode, selectedTeam, canvas, control, ui }: GameSess
     }
     shotRays(shot, pitch, yaw, error, castOne)
   }
+  const result = el('result') as HTMLDialogElement
+  let leaveIn = 0
+  let returningHome = false
+  function goHome() {
+    if (returningHome) return
+    returningHome = true
+    const url = new URL(location.href)
+    for (const key of ['mode', 'team', 'weapon']) url.searchParams.delete(key)
+    location.assign(url)
+  }
+  function newGame() {
+    if (match) {
+      match.reset()
+      stats = newMatchStats()
+    }
+    freeLoadout.clear()
+    for (const id of Object.keys(freeUtilities) as UtilityId[])
+      delete freeUtilities[id]
+    resetRound()
+  }
+  el('leave-match').onclick = goHome
+  result.oncancel = (e) => {
+    e.preventDefault()
+    goHome()
+  }
+  el('rematch').onclick = () => {
+    if (!result.open || match?.phase !== 'match-end') return
+    result.close()
+    newGame()
+    suspendBoundary()
+    hud()
+  }
+  function showResult() {
+    if (!match || result.open) return
+    document.dispatchEvent(new Event('qasr-pause'))
+    document.exitPointerLock?.()
+    leaveIn = 20
+    el('leave-seconds').textContent = '· 20 с'
+    el('result-mode').textContent =
+      (battle ? 'КОМАНДНЫЙ БОЙ' : 'КЛАССИКА') + '  /  QASR PASS'
+    el('outcome').textContent =
+      match.winner === null
+        ? 'Ничья'
+        : match.winner === selectedTeam
+          ? 'Победа'
+          : 'Поражение'
+    el('final-ct').textContent = String(match.scores[0])
+    el('final-t').textContent = String(match.scores[1])
+    el('personal-result').textContent =
+      'Убийства ' +
+      stats.kills +
+      '   /   Смерти ' +
+      stats.deaths +
+      '   /   ' +
+      Math.floor(stats.seconds / 60) +
+      ':' +
+      String(Math.floor(stats.seconds % 60)).padStart(2, '0')
+    result.showModal()
+  }
   function update() {
     time += step
     hit -= step
     toast -= step
-    if (control.take('reset')) {
-      if (match) {
-        match.reset()
-        stats = newMatchStats()
-      }
-      freeLoadout.clear()
-      for (const id of Object.keys(freeUtilities) as UtilityId[])
-        delete freeUtilities[id]
-      resetRound()
-    } else if (!match && player.hp <= 0) resetRound()
+    if (control.take('reset')) newGame()
+    else if (!match && player.hp <= 0) resetRound()
     const aliveAtStart = player.hp > 0
     if (match && match.phase !== 'match-end') stats.seconds += step
     yaw -= control.dx
@@ -675,6 +736,16 @@ export async function play({ mode, selectedTeam, canvas, control, ui }: GameSess
           alive: player.hp > 0,
           wantsBoost: control.down('duck') || control.touchDuck,
           onTag: tagPlayer,
+          onShot: (bot) => {
+            const dx = bot.position.x - camera.position.x,
+              dz = bot.position.z - camera.position.z
+            const d = Math.max(1, Math.hypot(dx, dz))
+            if (d < 32)
+              fireSound(bot.gun, false, false, {
+                gain: (0.39 * (1 - d / 32)) / (1 + d * 0.065),
+                pan: (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / d,
+              })
+          },
         },
         {
           mode: battle ? 'tdm' : 'match',
@@ -837,7 +908,15 @@ export async function play({ mode, selectedTeam, canvas, control, ui }: GameSess
         player.capsule.setEnabled(false)
         if (aliveAtStart && match.phase !== 'match-end') stats.deaths++
       }
+      const before = match.phase
       if (match.tick(step, roster())) resetRound()
+      if (
+        classic &&
+        before !== match.phase &&
+        match.phase === 'round-end' &&
+        match.winner !== null
+      )
+        for (const bot of botGroup.bots) bot.shop.reward(match.winner)
       if (battle) respawnReady()
       finishStats()
       const marker = match.objective ?? classic?.droppedBomb
@@ -1078,6 +1157,7 @@ export async function play({ mode, selectedTeam, canvas, control, ui }: GameSess
   portraitOverlay.addEventListener('change', suspendBoundary)
   document.addEventListener('visibilitychange', suspendBoundary)
   function frame(now: number) {
+    if (returningHome) return
     requestAnimationFrame(frame)
     if (resetElapsed) {
       // Ignore time spent away in the FPS window as well as simulation time.
@@ -1087,12 +1167,11 @@ export async function play({ mode, selectedTeam, canvas, control, ui }: GameSess
     const dt = resetElapsed ? 0 : clamp((now - last) / 1000, 0, 0.16)
     resetElapsed = false
     last = now
-    if (ui.takeHome()) {
-      const url = new URL(location.href)
-      url.searchParams.delete('mode')
-      url.searchParams.delete('team')
-      url.searchParams.delete('weapon')
-      location.assign(url)
+    if (ui.takeHome()) return goHome()
+    if (result.open) {
+      if (!externallyPaused()) leaveIn = Math.max(0, leaveIn - dt)
+      el('leave-seconds').textContent = '· ' + Math.ceil(leaveIn) + ' с'
+      if (!leaveIn) goHome()
       return
     }
     const buy = ui.takeBuy()
@@ -1116,6 +1195,12 @@ export async function play({ mode, selectedTeam, canvas, control, ui }: GameSess
     while (acc >= step) {
       update()
       acc -= step
+      if (match?.phase === 'match-end') {
+        acc = 0
+        hud()
+        showResult()
+        return
+      }
     }
     const planting =
       classic?.interaction?.owner === 'player' &&
@@ -1132,9 +1217,14 @@ export async function play({ mode, selectedTeam, canvas, control, ui }: GameSess
     const visible = observed?.visible
     if (observed) observed.visible = false
     try {
-      renderer.shadowMap.needsUpdate = shadowCadence.next(quality)
+      if (botGroup)
+        cityLighting?.contacts(botGroup.bots, camera.position, observed)
+      if (bakeCity) cityLighting?.beginStaticPass()
+      renderer.shadowMap.needsUpdate = bakeCity || shadowCadence.next(quality)
       renderer.render(scene, camera)
     } finally {
+      cityLighting?.finishFrame()
+      bakeCity = false
       if (observed) observed.visible = visible!
     }
     renderer.clearDepth()

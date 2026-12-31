@@ -1056,19 +1056,10 @@ body.qasr-match {
 
 /* Actual match rewards; separated from per-round purchase money. */
 #match-reward {
-  position: absolute;
-  top: 42%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  background: linear-gradient(130deg, #172b36f5, #101b24ef);
-  border: 1px solid #d5bd79a0;
+  background: #0b141a7a;
   border-radius: 6px;
-  padding: clamp(7px, 2vh, 12px) clamp(10px, 3vw, 22px);
+  padding: 1.6vh 14px;
   text-align: center;
-  min-width: 140px;
-  box-shadow: 0 7px 25px #081117a0;
-  pointer-events: none;
-  z-index: 4;
 }
 #match-reward small {
   display:block;
@@ -1369,3 +1360,31 @@ body.qasr-home #menu h1 small{color:#aac9e2}
  #hud .radial-wheel .wheel-item-name{font-size:10px}
  #hud .radial-wheel .wheel-item-detail{font-size:9px}
 }
+
+#result {
+  color: #ebf1f3;
+  background: linear-gradient(118deg, #1d2b33, #10181f 80%);
+  padding: clamp(12px, 4vh, 30px) 24px;
+  border: 1px solid #71808870;
+  border-top: 3px solid #efbd65;
+  border-radius: 6px;
+  width: min(415px, 90vw);
+  max-height: 94dvh;
+  text-align: center;
+  overflow:auto;
+}
+#result::backdrop { background:#030b11b8; }
+#result-mode { color:#b5c1c6; letter-spacing:.14em; font:bold 11px monospace; }
+#result h2 { margin:1vh 0; font: bold clamp(24px,6vh,42px)/1.1 Oswald, sans-serif; text-transform:uppercase; }
+.final-score { display:flex; justify-content:center; gap:18px; align-items:center; font: bold 16px monospace; }
+.final-score strong { font: bold clamp(30px,8vh,56px)/1.2 Oswald, sans-serif; }
+.final-score span:first-child {color:#88c9f3}
+.final-score span:last-child {color:#f3be74}
+.final-score i {color:#87969e}
+#personal-result {font:600 13px Arial; color:#d5dfe6; white-space:pre; margin:1.6vh 0;}
+#result footer {display:flex; gap:10px; margin-top:2.4vh}
+#result button {flex:1; min-height:42px; font:bold 15px Arial; background:#31424e; color:white; border:0; border-radius:4px;}
+#result #leave-match { display:flex; align-items:center; justify-content:center; gap:5px; }
+#result #leave-seconds { display:inline; font-size:13px; font-weight:normal; opacity:.78; }
+#result #rematch {background:#ffc665; color:#171e23;}
+#result button:focus-visible {outline:2px solid white;outline-offset:2px}

@@ -559,3 +559,113 @@ test("the helper never abandons an assigned token route and a long-held request 
     world.free();
   }
 });
+
+test("each bot pays independently, switches the actual GLB and uses a team-legal weapon", async () => {
+  const { QASR_RULES, QASR_COSTS } = await import("../src/qasr-match");
+  const { weaponAllowed } = await import("../src/weapon-catalog");
+  const world = new R.World({ x: 0, y: -9.81, z: 0 });
+  const bots = new QasrBots(make, new T.Scene(), world);
+  const loadouts = new Set<string>();
+  try {
+    for (let round = 1; round <= 8; round++) {
+      bots.reset(0, round);
+      for (const b of bots.bots) {
+        const before = b.shop.money;
+        assert.equal(b.actor.gun.name, "npc_usp");
+        b.purchase(round, false);
+        const price =
+          (b.gun.id === "usp" ? 0 : b.gun.price) +
+          (b.hasKit ? QASR_COSTS.kit : 0);
+        assert.ok(weaponAllowed(b.gun, b.team));
+        assert.ok(b.shop.money >= 0);
+        assert.equal(b.shop.money, before - price);
+        b.purchase(round, false);
+        assert.equal(b.shop.money, before - price);
+        assert.equal(b.actor.gun.name, "npc_" + b.gun.id);
+        assert.ok(b.actor.gun.getObjectByName("mag"));
+        assert.ok(b.actor.gun.getObjectByName("bolt"));
+        assert.equal(b.actor.hands.length, 2);
+        assert.equal(b.actor.hands[0].parent, b.actor.gun);
+        assert.equal(b.ammo, b.gun.capacity);
+        loadouts.add(b.gun.id);
+        b.shop.reward(1);
+        assert.equal(
+          b.shop.money,
+          Math.min(
+            QASR_RULES.maxMoney,
+            before -
+              price +
+              (b.team ? QASR_RULES.rewardWin : QASR_RULES.rewardLose),
+          ),
+        );
+      }
+    }
+    assert.ok(loadouts.size >= 7);
+    for (const id of ["m16", "akr12", "ak47", "scout"])
+      assert.ok(loadouts.has(id), id);
+    bots.reset(0, 1);
+    assert.ok(bots.bots.every((b) => b.shop.money === QASR_RULES.startMoney));
+  } finally {
+    bots.dispose();
+    world.free();
+  }
+});
+
+test("bot finishes reloading with the actual reserve and does not shoot through a teammate", () => {
+  const world = new R.World({ x: 0, y: -9.81, z: 0 });
+  const bots = new QasrBots(make, new T.Scene(), world);
+  try {
+    bots.reset(1, 1);
+    const [a, b] = bots.bots;
+    for (const bot of bots.bots.slice(2))
+      bot.actor.damage(bot.actor.parts[1], 200, new T.Vector3(1, 0, 0));
+    const p = a.position;
+    a.purchase(1, true);
+    a.ammo = 0;
+    a.reserve = 3;
+    a.cooldown = 0;
+    const goal = {
+      phase: "live" as const,
+      mode: "tdm" as const,
+      round: 1,
+      objective: null,
+    };
+    const player = {
+      alive: false,
+      team: 1 as const,
+      position: { x: p.x, y: p.y, z: p.z + 2.6 },
+      onTag: () => {},
+    };
+    for (let i = 0; i < Math.ceil(a.gun.reload * 60) + 4; i++) {
+      a.yieldClock = b.yieldClock = 1;
+      bots.update(1 / 60, player, goal);
+      if (i === 6) assert.ok(a.reloadLeft > 0);
+    }
+    assert.equal(a.ammo, 3);
+    assert.equal(a.reserve, 0);
+    b.position.set(p.x, p.y, p.z + 1.25);
+    player.alive = true;
+    a.actor.model.rotation.y = 0;
+    for (let i = 0; i < 70; i++) {
+      a.yieldClock = b.yieldClock = 1;
+      bots.update(1 / 60, player, goal);
+    }
+    assert.equal(a.ammo, 3);
+    b.position.x += 2;
+    for (let i = 0; i < 20 && a.ammo === 3; i++)
+      bots.update(1 / 60, player, goal);
+    assert.equal(a.ammo, 2);
+    const budget = a.shop.money;
+    for (let i = 0; i < 120 && a.gun.slot === 0; i++)
+      bots.update(1 / 60, player, goal);
+    assert.equal(a.actor.gun.name, "npc_usp");
+    assert.equal(a.ammo, 12);
+    assert.equal(a.shop.money, budget);
+    a.ammo = a.reserve = 0;
+    bots.update(1 / 60, player, goal);
+    assert.equal(a.ammo, 0, "no unlimited sidearm refills");
+  } finally {
+    bots.dispose();
+    world.free();
+  }
+});

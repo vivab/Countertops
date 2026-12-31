@@ -63,7 +63,10 @@ export class NpcLocomotion {
     duck: number,
     floor: FootFloor,
   ): FootPose {
-    const lateral = (side === 0 ? -1 : 1) * (0.145 + 0.035 * duck);
+    // A faster stride naturally narrows the track between the two boots.
+    const running = clamp(Math.hypot(this.vx, this.vz) / 3.25);
+    const lateral =
+      (side === 0 ? -1 : 1) * (0.14 - 0.039 * running + 0.035 * duck);
     const forward = (side === 0 ? 0.025 : -0.015) + 0.045 * duck;
     const x = root.x + Math.cos(yaw) * lateral + Math.sin(yaw) * forward;
     const z = root.z - Math.sin(yaw) * lateral + Math.cos(yaw) * forward;
@@ -132,7 +135,8 @@ export class NpcLocomotion {
         rawZ = (root.z - this.root!.z) / dt;
       // The first step follows the actual acceleration rather than leaving
       // the initial support leg stretched backwards while a low-pass warms up.
-      if (this.starting && Math.hypot(rawX, rawZ) > 0.2) {
+      const reversed = rawX * this.vx + rawZ * this.vz < -0.15;
+      if ((this.starting || reversed) && Math.hypot(rawX, rawZ) > 0.2) {
         this.vx = rawX;
         this.vz = rawZ;
       } else {
@@ -151,8 +155,8 @@ export class NpcLocomotion {
     const walking = speed > 0.2;
     if (!walking && !this.step) this.starting = true;
     const normalDuration = clamp(
-      0.315 - 0.035 * speed + 0.035 * duck,
-      0.195,
+      0.337 - 0.039 * speed + 0.022 * duck,
+      0.193,
       0.34,
     );
     const duration =
@@ -214,7 +218,11 @@ export class NpcLocomotion {
       const u = step.elapsed / step.duration;
       // During early swing the endpoint follows a changing pace or turn.
       // Freeze the late swing destination and its foot heading before touchdown.
-      const predictedMismatch = distance(root, step.to) > 0.62 && u > 0.45;
+      const behind =
+        (step.to.x - root.x) * this.vx + (step.to.z - root.z) * this.vz <
+        -0.16 * speed;
+      const predictedMismatch =
+        u > 0.45 && (distance(root, step.to) > 0.62 || (speed > 0.6 && behind));
       if (u < 0.6 || predictedMismatch) {
         const prediction = this.target(
           root,
@@ -225,19 +233,23 @@ export class NpcLocomotion {
           floor,
           clear,
         );
-        const alpha = 1 - Math.exp(-dt * (predictedMismatch ? 24 : 12));
+        const alpha = 1 - Math.exp(-dt * (predictedMismatch ? 29 : 12));
         step.to.x = mix(step.to.x, prediction.x, alpha);
         step.to.z = mix(step.to.z, prediction.z, alpha);
         step.to.y =
           this.ground(step.to.x, step.to.z, floor, root) + FOOT_HEIGHT;
         step.to.yaw += angle(prediction.yaw - step.to.yaw) * alpha;
       }
-      const blend = ease(u);
+      // Heel rises early in the swing and passes under the hips. The boot
+      // travels faster mid-stride and settles into a locked contact.
+      const run = clamp((speed - 1.6) / 1.7);
+      const blend = ease(u) - run * 0.047 * Math.sin(Math.PI * u) ** 2;
       const x = mix(step.from.x, step.to.x, blend),
         z = mix(step.from.z, step.to.z, blend);
       const rise =
-        (0.05 + 0.025 * Math.min(3, speed) + 0.018 * duck) *
-        Math.sin(Math.PI * u) ** 1.5;
+        (0.046 + 0.014 * Math.min(3, speed) + 0.083 * run + 0.018 * duck) *
+        Math.sin(Math.PI * u) ** 1.6 *
+        (1 + 0.52 * run * Math.cos(Math.PI * u));
       const y = Math.max(
         mix(step.from.y, step.to.y, blend) + rise,
         this.ground(x, z, floor, root) + FOOT_HEIGHT,

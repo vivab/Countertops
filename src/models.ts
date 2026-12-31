@@ -223,7 +223,7 @@ function propMicro() {
 }
 export async function kit() {
   const [{scene: root}] = await Promise.all([
-    new GLTFLoader().loadAsync(import.meta.env.BASE_URL + 'kit.glb?v=avatar11'),
+    new GLTFLoader().loadAsync(import.meta.env.BASE_URL + 'kit.glb?v=avatar12'),
     prepareWeaponArt(),
   ])
   const metal = finish('dark'),
@@ -246,6 +246,7 @@ export async function kit() {
     if (o.userData.name) o.name = o.userData.name
     if (!(o instanceof T.Mesh)) return
     const m = o.material
+    if (m.name === 'squad') return
     m.map =
       m.name === 'skin'
         ? null
@@ -866,7 +867,7 @@ export class View {
     const sidearmCloseup = i === 1 && !carried && !dual ? grip : 0
     // Move a long stock away from the screen edge as it turns broadside.
     const longArtCloseup =
-      id === 'm4a1'
+      id === 'm4a1' || id === 'm16'
         ? Math.max(check, grip * 0.55)
         : id === 'ak47'
           ? check * 1.47
@@ -1092,18 +1093,18 @@ export class View {
       l.position.copy(
         toRig(
           new V(
-            -18.9 - stride * bob - 5 * slash,
-            -13.1 + breath - 2 * run - 4 * slash - 7 * draw,
-            -37 + slash * 6 + check * 4,
+            -17.35 - stride * bob - 5 * slash,
+            -10.1 + breath - 2 * run - 4 * slash - 7 * draw,
+            -30 + slash * 6 + check * 4,
           ),
         ),
       )
       l.quaternion
         .setFromEuler(
           new T.Euler(
-            0.36 + check * 0.24,
-            -0.56 + stride * 0.05 * bob,
-            0.27 + 0.36 * slash,
+            0.49 + check * 0.24,
+            -0.64 + stride * 0.05 * bob,
+            0.075 + 0.36 * slash,
             'YXZ',
           ),
         )

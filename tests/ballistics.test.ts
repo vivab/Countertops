@@ -9,10 +9,14 @@ import { punch, slideTravel } from '../src/paired-motion'
 const advance = (w: Arsenal, frames: number) => {
   for (let j = 0; j < frames; j++) w.tick(step, () => {})
 }
-test('either team can equip the classic AK and hold the slower USP or staggered pair', () => {
+test('only T equips the AK, both teams hold the slower USP or staggered pair', () => {
   const w = new Arsenal()
   for (const team of [0, 1] as const) {
     for (const id of ['ak47', 'usp', 'dualies']) {
+      if (id === 'ak47' && team === 0) {
+        assert.equal(w.equipWeapon(id, team), false)
+        continue
+      }
       assert.ok(w.equipWeapon(id, team))
       assert.equal(w.gun.mode, 'auto')
       assert.equal(w.gun.interval > 0.1, id !== 'ak47')
@@ -31,14 +35,14 @@ test('fixed-tick AK burst climbs and sweeps, then settles', () => {
     trace.push([px, py])
     assert.ok(w.fire())
     advance(w, 6)
-    assert.ok(r.pitch <= 0.218 && r.cameraPitch > 0 && r.cameraPitch < r.pitch)
+    assert.ok(r.pitch <= 0.125 && r.cameraPitch > 0 && r.cameraPitch < r.pitch)
   }
-  assert.ok(trace[0][0] === 0 && trace[9][0] > 1.5)
+  assert.ok(trace[0][0] === 0 && trace[9][0] > 0.94 && trace[9][0] < 1.05)
   assert.ok(
     Math.min(...trace.map((v) => v[1])) < -0.18 &&
-      Math.max(...trace.map((v) => v[1])) > 0.48,
+      Math.max(...trace.map((v) => v[1])) > 0.33,
   )
-  assert.ok(w.spread(0, 0, true) > rest * 40)
+  assert.ok(w.spread(0, 0, true) > rest * 18 && w.spread(0, 0, true) < 0.021)
   advance(w, 60)
   assert.ok(w.recoil.pitch < 0.001 && Math.abs(w.recoil.yaw) < 0.001)
   assert.equal(w.spread(0, 0, true), rest)
@@ -65,7 +69,7 @@ test('all guns produce finite distinct recoil and retain first shot accuracy aft
     advance(w, 80)
     assert.equal(w.spread(0, 0, true), rest)
   }
-  assert.equal(profiles.size, 24)
+  assert.equal(profiles.size, 25)
 })
 test('a shell covers separate sectors; all samples remain within the indicated cone', () => {
   for (const g of WEAPONS) {
@@ -108,7 +112,7 @@ test('shot rays agree with YXZ camera rotation at arbitrary player angles', () =
     pelletSpread: 0,
   }
   const angle = 0.3 * 2 * Math.PI,
-    radius = Math.sqrt(0.3) * 0.07
+    radius = 0.3 * 0.07
   for (const [pitch, yaw] of [
     [-0.68, 1.52],
     [0.72, -1.12],
@@ -196,22 +200,49 @@ test('actual AK hit pattern at ten metres, control with input, and recovery', as
     assert.equal(raw.length, 30)
     assert.ok(Math.hypot(raw[0].x, raw[0].y) < 0.011)
     assert.deepEqual(raw[0], controlled[0])
-    assert.ok(raw[1].y > 0.19 && raw[1].y < 0.41)
+    assert.ok(raw[1].y > 0.09 && raw[1].y < 0.15)
     const xs = raw.map((p) => p.x)
-    assert.ok(Math.max(...xs) - Math.min(...xs) > 1)
-    assert.ok(raw.slice(15).every((p) => p.y > 1.3))
-    assert.ok(controlled.every((p) => Math.hypot(p.x, p.y) < 0.612))
+    assert.ok(
+      Math.max(...xs) - Math.min(...xs) > 0.43 &&
+        Math.max(...xs) - Math.min(...xs) < 1,
+    )
+    assert.ok(raw.slice(15).every((p) => p.y > 1 && p.y < 1.5))
+    assert.ok(controlled.every((p) => Math.hypot(p.x, p.y) < 0.203))
     // Pulling the view down can counter climb, but not remove dispersion.
-    assert.ok(controlled.slice(10).some((p) => Math.hypot(p.x, p.y) > 0.39))
+    assert.ok(controlled.slice(10).some((p) => Math.hypot(p.x, p.y) > 0.14))
     const shell = new Arsenal()
     shell.equipWeapon('spas', 0)
     advance(shell, 30)
     const pellets = hit(shell.fire()!, 0, 0, 0.001, () => 0.5)
     assert.equal(pellets.length, 7)
     assert.ok(
-      pellets.some((p) => p.x < -0.33) && pellets.some((p) => p.x > 0.33),
+      pellets.some((p) => p.x < -0.25) && pellets.some((p) => p.x > 0.25),
     )
   } finally {
     world.free()
+  }
+})
+
+test('short groups settle before sustained fire, every gun has bounded running error', () => {
+  const a = new Arsenal()
+  for (const g of WEAPONS) {
+    if (g.slot === 2) continue
+    a.equipWeapon(g.id, g.team === 't' ? 1 : 0)
+    advance(a, 30)
+    assert.ok(a.spread(g.speed, 0, true) < 0.0331, g.id)
+    assert.ok(a.spread(g.speed, 0, false) > a.spread(g.speed, 0, true))
+    a.heat = 1
+    assert.ok(a.spread(0, 0, true) < 0.03, g.id)
+  }
+  for (const n of [3, 12]) {
+    a.equipWeapon('ak47', 1)
+    advance(a, 30)
+    for (let i = 0; i < n; i++) {
+      assert.ok(a.fire())
+      advance(a, 6)
+    }
+    advance(a, 12)
+    if (n === 3) assert.equal(a.spread(0, 0, true), 0.001)
+    else assert.ok(a.spread(0, 0, true) > 0.006)
   }
 })

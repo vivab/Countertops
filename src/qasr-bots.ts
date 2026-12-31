@@ -1,3 +1,4 @@
+import { BotShop } from "./bot-shop";
 import * as T from "three";
 import R from "@dimforge/rapier3d-compat";
 import { Actor } from "./actors";
@@ -34,6 +35,7 @@ export type QasrBotPlayer = {
   alive: boolean;
   wantsBoost?: boolean;
   onTag: (amount: number, bot: QasrBot) => void;
+  onShot?: (bot: QasrBot) => void;
 };
 type Node = (typeof QASR_NAV_NODES)[number];
 const nodes = new Map<string, Node>(
@@ -165,7 +167,35 @@ export class QasrBot {
   tagSerial = 0;
   visualRecoil = 0;
   flashLeft = 0;
-  hasKit = false;
+  readonly shop: BotShop;
+  bought = false;
+  buyIn = 0;
+  lives = 0;
+  get hasKit() {
+    return this.shop.hasKit;
+  }
+  get gun() {
+    return this.shop.gun;
+  }
+  ammo = 0;
+  reserve = 0;
+  reloadLeft = 0;
+  burst = 0;
+  sightTime = 0;
+  contactTime = 0;
+  lastContact: QasrPoint | null = null;
+  purchase(round: number, free: boolean) {
+    if (this.bought) return;
+    this.bought = true;
+    const gun = this.shop.buy(round, free);
+    this.ammo = gun.capacity;
+    this.reserve = free ? gun.reserve : Math.floor(gun.reserve / 2);
+    this.actor.equipBot(gun);
+  }
+  remember(at: QasrPoint, seconds: number) {
+    this.lastContact = { x: at.x, y: at.y, z: at.z };
+    this.contactTime = seconds;
+  }
   flash(seconds: number) {
     if (!this.alive || !Number.isFinite(seconds) || seconds <= 0) return;
     this.flashLeft = Math.max(this.flashLeft, Math.min(8, seconds));
@@ -173,6 +203,7 @@ export class QasrBot {
   }
   target: QasrBot | "player" | null = null;
   speed = 0;
+  movementHeading: number | null = null;
   duck = 0;
   phase = 0;
   animation = 0;
@@ -188,6 +219,7 @@ export class QasrBot {
     public slot: number,
   ) {
     this.id = team + ":" + slot;
+    this.shop = new BotShop(team, slot);
     this.style = movementStyles[(slot + team) % movementStyles.length];
   }
   get position() {
@@ -224,9 +256,18 @@ export class QasrBot {
     this.visualRecoil = 0;
     this.actor.resetLocomotion((this.slot % 2) as 0 | 1);
     this.flashLeft = 0;
-    this.hasKit = this.team === 0 && this.slot === (round % 4) + 1;
+    this.shop.reset(round);
+    this.actor.equipBot(this.gun);
+    this.actor.pose(0);
+    this.buyIn = 0.21 + this.slot * 0.19;
+    this.bought = false;
+    this.ammo = this.gun.capacity;
+    this.reserve = Math.floor(this.gun.reserve / 2);
+    this.burst = this.reloadLeft = this.contactTime = this.sightTime = 0;
+    this.lastContact = null;
     this.target = null;
     this.speed = 0;
+    this.movementHeading = null;
     this.duck = 0;
     this.phase = (this.slot * Math.PI) / 3;
     this.animation = this.slot * 0.21;
@@ -282,7 +323,10 @@ export class QasrBots {
     this.clearBoost();
     this.boostCooldown = 0;
     this.boostExhausted = false;
-    for (const bot of this.bots) bot.reset(round);
+    for (const bot of this.bots) {
+      bot.lives = 0;
+      bot.reset(round);
+    }
   }
   /** Return a clear spot in the team's spawn courtyard, never inside another living avatar. */
   findSpawn(
@@ -320,6 +364,7 @@ export class QasrBots {
     const spawn = this.findSpawn(bot.team, bot.slot, playerPosition);
     if (!spawn) return false;
     bot.reset(this.round, spawn);
+    bot.purchase(this.round + ++bot.lives, true);
     for (const other of this.bots)
       if (other.target === bot) other.target = null;
     return true;
@@ -342,29 +387,65 @@ export class QasrBots {
     );
   }
   private visible(a: QasrPoint, b: QasrPoint) {
-    if (dist(a, b) > 16) return false;
+    if (dist(a, b) > 36) return false;
     const from = { x: a.x, y: a.y + 1.15, z: a.z },
       to = { x: b.x, y: b.y + 1.15, z: b.z };
     return !this.blocksSight?.(from, to) && qasrLineClear(from, to);
   }
   private chooseTarget(bot: QasrBot, player: QasrBotPlayer) {
+    const previous = bot.target;
     bot.target = null;
-    let best = 16;
-    for (const other of this.bots) {
-      if (!other.alive || other.team === bot.team) continue;
-      const d = dist(bot.position, other.position);
-      if (d < best && this.visible(bot.position, other.position)) {
-        best = d;
-        bot.target = other;
+    const range = bot.gun.scoped ? 36 : bot.gun.slot === 1 ? 19 : 26;
+    let best = range;
+    const p = bot.position;
+    const yaw = bot.actor.model.rotation.y;
+    const consider = (target: QasrBot | "player", at: QasrPoint) => {
+      const d = dist(p, at);
+      if (d > range) return;
+      const facing =
+        (at.x - p.x) * Math.sin(yaw) + (at.z - p.z) * Math.cos(yaw);
+      if (
+        d > 5 &&
+        facing < 0.26 * d &&
+        bot.actor.hurt < 0.12 &&
+        target !== previous
+      )
+        return;
+      const score = d * (target === previous ? 0.76 : 1);
+      if (score >= best || !this.visible(p, at)) return;
+      best = score;
+      bot.target = target;
+    };
+    for (const other of this.bots)
+      if (other.alive && other.team !== bot.team)
+        consider(other, other.position);
+    if (player.alive && player.team !== bot.team)
+      consider("player", player.position);
+    if (previous !== bot.target) {
+      bot.sightTime = 0;
+      bot.burst = 0;
+      bot.cooldown = Math.max(bot.cooldown, 0.22 + 0.13 * hash(bot.id));
+    }
+    // A report contains only the last *visible* point. No tracking through
+    // walls or smoke. The other player must still acquire their own sight.
+    const seen = bot.target as QasrBot["target"];
+    if (seen) {
+      const at = seen === "player" ? player.position : seen.position;
+      bot.remember(at, 2.4);
+      for (const ally of this.bots) {
+        if (
+          ally === bot ||
+          !ally.alive ||
+          ally.team !== bot.team ||
+          ally.target ||
+          ally.flashLeft > 0 ||
+          ally.contactTime > 0.5 ||
+          dist(p, ally.position) > 12
+        )
+          continue;
+        ally.remember(at, 1.6);
       }
     }
-    if (
-      player.alive &&
-      player.team !== bot.team &&
-      dist(bot.position, player.position) < best &&
-      this.visible(bot.position, player.position)
-    )
-      bot.target = "player";
   }
   private clearBoost() {
     const helper = this.boostOwner;
@@ -510,11 +591,21 @@ export class QasrBots {
   private destination(bot: QasrBot, goal: QasrBotGoal) {
     const site = goal.objective?.site ?? (goal.round % 2 ? "a" : "b");
     const choices = ["a", "b", "mid", "west", "east"] as const;
-    const id = bot.wantsObjective
-      ? site
-      : choices[
-          (bot.slot + bot.team * 2 + goal.round + bot.stop) % choices.length
-        ];
+    const owner = this.objectiveOwner;
+    // Two escorts follow separate approach nodes. The rest contest a flank.
+    // Once planted, both teams rotate toward the real site.
+    const escort =
+      bot.team === 1 &&
+      owner?.team === 1 &&
+      (bot.slot + 5 - owner.slot) % 5 <= 2;
+    const id =
+      bot.wantsObjective || goal.objective || escort
+        ? site
+        : goal.mode !== "tdm" && bot.team === 0 && bot.stop === 0
+          ? (["a", "b", "mid", "a", "b"] as const)[bot.slot]
+          : choices[
+              (bot.slot + bot.team * 2 + goal.round + bot.stop) % choices.length
+            ];
     const zone = QASR_ZONES.find((z) => z.id === id)!;
     const token = bot.wantsObjective
       ? (goal.droppedBomb ?? goal.objective ?? zone)
@@ -592,6 +683,10 @@ export class QasrBots {
       return 0;
     }
     bot.boostReady = false;
+    if (bot.flashLeft > 0) {
+      bot.speed *= Math.exp(-dt * 12);
+      return 0;
+    }
     if (bot.yieldClock > 0) {
       bot.yieldClock -= dt;
       bot.speed *= Math.exp(-dt * 7);
@@ -637,6 +732,16 @@ export class QasrBots {
       }
       bot.routeKey = key;
       bot.routeClock = 1.1 + hash(bot.id) * 0.4;
+    }
+    if (
+      bot.wantsObjective &&
+      !goal.droppedBomb &&
+      bot.destinationPoint &&
+      dist(p, bot.destinationPoint) < 1.1 &&
+      bot.routeKey.startsWith(goal.phase + ":")
+    ) {
+      bot.speed *= Math.exp(-dt * 12);
+      return 0;
     }
     bot.lookClock = Math.max(0, bot.lookClock - dt);
     while (bot.pathIndex < bot.path.length) {
@@ -690,6 +795,21 @@ export class QasrBots {
     }
     dx /= length;
     dz /= length;
+    // Keep eyes on the contact while taking short side steps. Avoid
+    // abandoning a plant, a pickup or a defuse during combat.
+    if (bot.target && !bot.wantsObjective && !bot.boostAssist) {
+      const at =
+        bot.target === "player" ? player.position : bot.target.position;
+      const range = Math.max(0.01, dist(p, at));
+      const vx = (at.x - p.x) / range,
+        vz = (at.z - p.z) / range;
+      const side = Math.sin(bot.animation * 2.7 + bot.slot) > 0 ? 1 : -1;
+      const toward =
+        bot.reloadLeft > 0 ? -1.6 : range < 4 ? -0.7 : range > 14 ? 0.6 : 0.03;
+      dx = side * vz + vx * toward;
+      dz = -side * vx + vz * toward;
+      bot.progressClock = 0;
+    }
     // Soft local spacing; the hard check below prevents overlap with walls,
     // other virtual participants, or the player's avatar.
     let ax = 0,
@@ -710,15 +830,18 @@ export class QasrBots {
     if (player.alive) separate(player.position);
     const heading = Math.atan2(dx + ax * 0.7, dz + az * 0.7);
     const pace =
+      (bot.gun.speed / 5) ** 0.45 *
       (bot.boostAssist
         ? 2.2
         : bot.wantsObjective
-          ? 2.8
+          ? 3.28
           : bot.target
-            ? 1.25
-            : 2.5) * bot.style.pace;
+            ? bot.burst
+              ? 0.48
+              : 1.48
+            : 3.13) *
+      bot.style.pace;
     bot.speed += (pace - bot.speed) * (1 - Math.exp(-dt * 5));
-    const travel = Math.min(length, bot.speed * dt);
     const spaced = (
       x: number,
       y: number,
@@ -735,9 +858,18 @@ export class QasrBots {
       movedX = 0,
       movedZ = 0;
     for (const turn of sidesteps) {
-      const offset = side * turn;
-      const x = p.x + Math.sin(heading + offset) * travel,
-        z = p.z + Math.cos(heading + offset) * travel;
+      // Decelerate on sharp turns, using the actual free direction rather
+      // than the blocked route. A continuing sidestep keeps its momentum.
+      const course = heading + side * turn;
+      const alignment =
+        bot.movementHeading === null
+          ? 1
+          : Math.cos(course - bot.movementHeading);
+      const speed =
+        bot.speed * (0.23 + 0.77 * clamp((alignment + 0.16) / 0.71));
+      const travel = Math.min(length, speed * dt);
+      const x = p.x + Math.sin(course) * travel,
+        z = p.z + Math.cos(course) * travel;
       const y = qasrFloorAt(x, z);
       if (Math.abs(y - p.y) > 0.26 || !qasrPointClear(x, z, y, 0.36)) continue;
       if (player.alive && !spaced(x, y, z, player.position, 0.76)) continue;
@@ -751,6 +883,8 @@ export class QasrBots {
       movedX = x - p.x;
       movedZ = z - p.z;
       p.set(x, y, z);
+      bot.movementHeading = course;
+      bot.speed = speed;
       moved = travel;
       break;
     }
@@ -761,7 +895,8 @@ export class QasrBots {
       if (bot.idleClock > 1.6) this.reroute(bot);
       bot.speed *= Math.exp(-dt * 6);
     } else bot.idleClock = 0;
-    if (moved > 0) this.face(bot, movedX, movedZ, dt);
+    if (moved > 0 && !bot.target && bot.contactTime <= 0)
+      this.face(bot, movedX, movedZ, dt);
     return moved;
   }
   private face(bot: QasrBot, x: number, z: number, dt: number) {
@@ -774,9 +909,17 @@ export class QasrBots {
     const turn = delta * (1 - Math.exp(-dt * bot.style.turn));
     bot.actor.model.rotation.y += clamp(turn, -6.8 * dt, 6.8 * dt);
   }
-  // Virtual game tags: an abstract line-of-sight/cooldown rule, not ballistics.
+  // Check visibility again on the shot, independently of the slower AI tick.
   private tag(bot: QasrBot, player: QasrBotPlayer, active: boolean) {
-    if (!active || bot.flashLeft > 0 || bot.cooldown > 0 || !bot.target) return;
+    if (
+      !active ||
+      bot.flashLeft > 0 ||
+      bot.cooldown > 0 ||
+      bot.reloadLeft > 0 ||
+      !bot.target ||
+      !bot.ammo
+    )
+      return;
     const target = bot.target;
     if (
       target === "player"
@@ -786,23 +929,73 @@ export class QasrBots {
       bot.target = null;
       return;
     }
-    const at = target === "player" ? player.position : target.position;
-    if (!this.visible(bot.position, at)) {
+    const p = bot.position,
+      at = target === "player" ? player.position : target.position;
+    const d = Math.max(0.01, dist(p, at));
+    const dx = (at.x - p.x) / d,
+      dz = (at.z - p.z) / d;
+    const yaw = bot.actor.model.rotation.y;
+    if (dx * Math.sin(yaw) + dz * Math.cos(yaw) < 0.986) return;
+    if (!this.visible(p, at)) {
       bot.target = null;
       return;
     }
+    const obstructs = (q: QasrPoint) => {
+      const along = (q.x - p.x) * dx + (q.z - p.z) * dz;
+      return (
+        along > 0 &&
+        along < d &&
+        Math.abs((q.x - p.x) * dz - (q.z - p.z) * dx) < 0.39 &&
+        Math.abs(q.y - p.y - ((at.y - p.y) * along) / d) < 0.86
+      );
+    };
+    if (
+      this.bots.some(
+        (b) =>
+          b !== bot && b.alive && b.team === bot.team && obstructs(b.position),
+      ) ||
+      (player.alive && player.team === bot.team && obstructs(player.position))
+    )
+      return;
+    const gun = bot.gun;
+    if (!bot.burst)
+      bot.burst = gun.mode !== "auto" ? 1 : d > 16 ? 2 : d > 8 ? 3 : 4;
     bot.visualRecoil = 1;
-    bot.cooldown = 0.78 + hash(bot.id + ":" + ++bot.tagSerial) * 0.66;
-    const amount = 11;
+    bot.ammo--;
+    player.onShot?.(bot);
+    const roll = hash(
+      bot.id +
+        ":" +
+        this.round +
+        ":" +
+        bot.lives +
+        ":" +
+        ++bot.tagSerial +
+        ":aim",
+    );
+    bot.cooldown = --bot.burst
+      ? gun.interval
+      : Math.max(
+          gun.interval,
+          0.46 + 0.31 * hash(bot.id + ":" + bot.tagSerial),
+        );
+    const aim = clamp(
+      0.84 -
+        d * (gun.scoped ? 0.012 : 0.025) -
+        bot.gait * 0.21 +
+        Math.min(0.13, bot.sightTime * 0.065),
+      0.17,
+      0.92,
+    );
+    if (roll > aim && d > 2.5) return;
+    const amount = Math.round(gun.damage * 0.57);
     if (target === "player") player.onTag(amount, bot);
-    else {
-      const direction = new T.Vector3(
-        at.x - bot.position.x,
-        0,
-        at.z - bot.position.z,
-      ).normalize();
-      target.actor.damage(target.actor.parts[1], amount, direction);
-    }
+    else
+      target.actor.damage(
+        target.actor.parts[1],
+        amount,
+        new T.Vector3(dx, 0, dz),
+      );
   }
   update(
     dt: number,
@@ -874,6 +1067,38 @@ export class QasrBots {
         bot.rested = sleeping;
         continue;
       }
+      bot.buyIn -= dt;
+      if (!bot.bought && (active || (goal.phase === "buy" && bot.buyIn <= 0)))
+        bot.purchase(goal.round, goal.mode === "tdm");
+      if (active && bot.reloadLeft > 0) {
+        bot.reloadLeft = Math.max(0, bot.reloadLeft - dt);
+        if (!bot.reloadLeft) {
+          const fill = Math.min(bot.gun.capacity - bot.ammo, bot.reserve);
+          bot.reserve -= fill;
+          bot.ammo += fill;
+          bot.cooldown = 0.16;
+        }
+      } else if (active && !bot.ammo && !bot.reserve && bot.gun.slot === 0) {
+        const gun = bot.shop.drawSidearm();
+        bot.actor.equipBot(gun);
+        bot.ammo = gun.capacity;
+        bot.reserve =
+          goal.mode === "tdm" ? gun.reserve : Math.floor(gun.reserve / 2);
+        bot.burst = 0;
+        bot.cooldown = 0.4;
+        bot.visualRecoil = 0;
+      } else if (
+        active &&
+        bot.reserve &&
+        (!bot.ammo ||
+          (!bot.target &&
+            !bot.contactTime &&
+            bot.ammo < bot.gun.capacity * 0.36))
+      ) {
+        bot.reloadLeft = bot.gun.reload;
+        bot.burst = 0;
+      }
+      bot.contactTime = Math.max(0, bot.contactTime - dt);
       bot.actor.hurt *= Math.exp(-dt * 8);
       bot.visualRecoil *= Math.exp(-dt * 18);
       bot.cooldown = Math.max(0, bot.cooldown - dt);
@@ -881,18 +1106,35 @@ export class QasrBots {
       bot.flashLeft = Math.max(0, bot.flashLeft - dt);
       if (active && bot.flashLeft <= 0 && bot.think <= 0) {
         this.chooseTarget(bot, player);
-        bot.think = 0.24 + hash(bot.id) * 0.15;
+        bot.think = 0.14 + hash(bot.id) * 0.09;
       }
       if (bot.boostAssist && bot.target) this.clearBoost();
       const moved = this.move(bot, dt, player, goal, active);
-      if (active && bot.target) {
-        const target = bot.target;
-        const at = target === "player" ? player.position : target.position;
-        const alive = target === "player" ? player.alive : target.alive;
-        if (alive && moved < 0.025)
-          this.face(bot, at.x - bot.position.x, at.z - bot.position.z, dt);
+      const at =
+        bot.target === "player"
+          ? player.position
+          : (bot.target?.position ??
+            (bot.contactTime > 0 ? bot.lastContact : null));
+      let pitch = 0;
+      if (active && at && bot.flashLeft <= 0 && !bot.boostAssist) {
+        this.face(bot, at.x - bot.position.x, at.z - bot.position.z, dt);
+        pitch = Math.atan2(
+          at.y - bot.position.y,
+          Math.max(0.1, dist(at, bot.position)),
+        );
       }
-      this.tag(bot, player, active);
+      if (bot.target) bot.sightTime += dt;
+      const busy =
+        bot.wantsObjective &&
+        !goal.droppedBomb &&
+        bot.destinationPoint &&
+        dist(bot.position, bot.destinationPoint) < 1.1;
+      this.tag(bot, player, active && !busy);
+      bot.actor.aimAt(
+        dt,
+        pitch,
+        bot.reloadLeft ? 1 - bot.reloadLeft / bot.gun.reload : 0,
+      );
       bot.phase += moved * 7;
       bot.animation += dt;
       const gait = clamp(moved / dt / 2.5);
@@ -901,7 +1143,7 @@ export class QasrBots {
       bot.duck +=
         ((bot.boostReady
           ? 0.85
-          : bot.gait < 0.07 && bot.slot % 3 === 0 && active
+          : bot.target && bot.gait < 0.29 && bot.slot % 3 === 0 && active
             ? 0.32
             : 0) -
           bot.duck) *

@@ -1,6 +1,6 @@
 {
   "name": "countertops",
-  "version": "0.11.1",
+  "version": "0.12.0",
   "description": "",
   "scripts": {
     "test": "node --import tsx --test tests/*.test.ts",
@@ -21,7 +21,8 @@
     "test:identity-browser": "node tests/identity-browser.mjs",
     "test:armory-browser": "node tests/armory-browser.mjs",
     "test:utility-browser": "node tests/utility-browser.mjs",
-    "test:field-hud": "node tests/field-hud-browser.mjs"
+    "test:field-hud": "node tests/field-hud-browser.mjs",
+    "test:match-end": "node tests/match-end-browser.mjs"
   },
   "repository": {
     "type": "git",
@@ -41,6 +42,7 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/three": "^0.188.0",
+    "meshoptimizer": "^1.1.1",
     "playwright": "^1.66.1",
     "prettier": "^3.10.3",
     "three-mesh-bvh": "^0.10.1",

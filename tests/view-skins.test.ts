@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import { makeHeldProp, makeArenaProp } from '../src/view-skins'
 import { WEAPONS } from '../src/weapon-catalog'
-test('all 26 selectable items have their own bounded, original 3D screen silhouette', () => {
+test('all 27 selectable items have their own bounded, original 3D screen silhouette', () => {
   const signatures = new Set<string>()
   for (const w of WEAPONS) {
     const p = makeHeldProp(w.visual)
@@ -59,7 +59,7 @@ test('all 26 selectable items have their own bounded, original 3D screen silhoue
       assert.ok(p.body.getObjectByName('twin') && box.min.x < -25)
   }
   assert.equal(WEAPONS.length, signatures.size)
-  assert.equal(signatures.size, 26)
+  assert.equal(signatures.size, 27)
 })
 test('retiring a held original prop cannot dispose another prop instance geometry', () => {
   const a=makeHeldProp('m4')!, b=makeHeldProp('m4')!

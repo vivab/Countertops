@@ -10,8 +10,8 @@ const palettes: Record<string, Palette> = {
     shell: 0x30353a,
     dark: 0x191b1d,
     metal: 0x7d848a,
-    trim: 0x474e34,
-    lens: 0x234034,
+    trim: 0x536343,
+    lens: 0x182b28,
   },
   scout: {
     shell: 0x505659,
@@ -155,12 +155,6 @@ function chassis(c: Sculpt) {
         [5.41, -6.27],
         [3.68, -5.22],
       ],
-      [
-        [12.38, -2.68],
-        [19.79, -2.89],
-        [19.64, -5.81],
-        [12.51, -6.24],
-      ],
     ],
     3.42,
     0,
@@ -190,7 +184,7 @@ function chassis(c: Sculpt) {
   c.swell(
     'dark',
     [
-      [21.8, 2, 4.87, -2.91],
+      [21.8, 2.23, 4.87, -2.91],
       [22.4, 2.27, 5.06, -3.04],
       [24, 2.22, 5.13, -3.05],
       [24.6, 2.01, 4.81, -3.07],
@@ -208,7 +202,7 @@ function chassis(c: Sculpt) {
   for (const s of [-1, 1]) {
     for (const [z, y] of [
       [6.94, -8.25],
-      [16.91, -1.27],
+      [16.91, -4.84],
       [12.56, -1.06],
       [1.84, -1.33],
     ]) {
@@ -365,8 +359,30 @@ export function marksman(id: string): HeldArtProp {
   const c = new Sculpt(p, scout),
     bolt = new Sculpt(p),
     m = new Sculpt(p)
-  if (big) chassis(c)
-  else if (scout) {
+  if (big) {
+    chassis(c)
+    c.swell(
+      'trim',
+      [
+        [10.8, 1.79, 2.08, -4.35],
+        [12.25, 1.96, 2.78, -4.43],
+        [20.65, 2.01, 2.82, -4.39],
+        [21.53, 1.91, 2.69, -4.34],
+      ],
+      0.45,
+    )
+    for (const side of [-1, 1]) {
+      c.block('dark', [side * 2.07, -1.14, 15.87], [0.16, 0.12, 10.03], 0, 0)
+      c.block(
+        'shell',
+        [side * 2.14, -1.12, 10.96],
+        [0.18, 5.14, 0.54],
+        0,
+        0.088,
+      )
+      c.tube('dark', [side * 2.06, 1.5, 17.33], 0.55, 0.21, 'x')
+    }
+  } else if (scout) {
     sweptStock(c, 25)
     c.swell(
       'trim',

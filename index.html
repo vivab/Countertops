@@ -87,14 +87,7 @@
         hidden
         aria-live="polite"
       ></div>
-      <section id="match-reward" hidden aria-label="Награды за матч">
-        <small>НАГРАДЫ ЗА МАТЧ</small>
-        <div><b id="reward-silver" class="reward-silver">+0 S</b><b id="reward-xp" class="reward-xp">+0 XP</b></div>
-        <strong id="reward-level"></strong>
-        <span id="reward-progress"></span>
-        <div class="reward-progress-track" aria-hidden="true"><i id="reward-progress-bar"></i></div>
-        <span id="reward-crate"></span>
-      </section>
+
       <div id="sight"><i></i><i></i><i></i><i></i></div>
       <div id="hit"></div>
       <div id="toast"></div>
@@ -116,10 +109,28 @@
         <div id="stick"><div></div></div>
       </div>
     </div>
+    <dialog id="result" aria-labelledby="outcome">
+      <small id="result-mode"></small>
+      <h2 id="outcome"></h2>
+      <div class="final-score"><span>КТ</span><strong id="final-ct"></strong><i>—</i><strong id="final-t"></strong><span>Т</span></div>
+      <p id="personal-result"></p>
+      <section id="match-reward" hidden aria-label="Награды за матч">
+        <small>НАГРАДЫ ЗА МАТЧ</small>
+        <div><b id="reward-silver" class="reward-silver">+0 S</b><b id="reward-xp" class="reward-xp">+0 XP</b></div>
+        <strong id="reward-level"></strong>
+        <span id="reward-progress"></span>
+        <div class="reward-progress-track" aria-hidden="true"><i id="reward-progress-bar"></i></div>
+        <span id="reward-crate"></span>
+      </section>
+      <footer>
+        <button id="leave-match">В меню <span id="leave-seconds"></span></button>
+        <button id="rematch" autofocus>Ещё матч</button>
+      </footer>
+    </dialog>
     <dialog id="menu">
       <form method="dialog">
         <h1>
-          COUNTERTOPS <small>0.11.1</small><button aria-label="Закрыть">×</button>
+          COUNTERTOPS <small>0.12.0</small><button aria-label="Закрыть">×</button>
         </h1>
         <label
           >Команда<select id="team">
@@ -194,7 +205,7 @@
         <button id="home-options" type="button">
           <svg class="classic-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg><span>Настройки</span>
         </button>
-        <small>0.11.1</small>
+        <small>0.12.0</small>
       </nav>
     </main>
     <dialog id="home-mode-picker" aria-labelledby="home-mode-title">
