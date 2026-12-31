@@ -45,7 +45,9 @@ after(() => {
 function rig(id: string) {
   const view = new View(make),
     w = new Arsenal()
-  assert.ok(w.equipWeapon(id, 0))
+  assert.ok(
+    w.equipWeapon(id, WEAPONS.find((g) => g.id === id)?.team === 't' ? 1 : 0),
+  )
   const p = {
     ground: true,
     land: 0,
@@ -318,4 +320,207 @@ test('a tactical paired reload moves only the magazine which can accept a round'
   assert.equal(left.getObjectByName('bolt')!.position.z, 0)
   assert.ok(w.fire())
   assert.equal(w.lastHand, 'left')
+})
+
+test('USP part and supporting palm move together, sound and HUD change only at contact', () => {
+  const { w, model, view, update, cues } = rig('usp')
+  const sil = model.getObjectByName('sil')!,
+    palm = view.pieces[1].l
+  const rest = sil.position.clone(),
+    grip = palm.position.clone()
+  const contact = () =>
+    palm.position
+      .clone()
+      .sub(sil.position)
+      .applyQuaternion(sil.quaternion.clone().invert())
+  w.toggleSilencer()
+  update(24)
+  assert.ok(w.silencer && sil.visible)
+  assert.equal(w.fire(), undefined)
+  assert.ok(sil.rotation.z > 0 && palm.position.distanceTo(grip) > 18)
+  const local = contact()
+  update(15)
+  assert.ok(!w.silencer && sil.visible)
+  assert.ok(sil.position.z < rest.z - 1)
+  assert.ok(local.distanceTo(contact()) < 1e-6)
+  assert.deepEqual(cues, ['silencer'])
+  update(31)
+  assert.ok(!sil.visible && !w.silencer && !w.action)
+  assert.ok(palm.position.distanceTo(grip) < 1e-6)
+  w.toggleSilencer()
+  update(30)
+  assert.ok(!w.silencer && sil.visible)
+  assert.ok(local.distanceTo(contact()) < 1e-6)
+  update(44)
+  assert.deepEqual(cues, ['silencer', 'silencer'])
+  assert.ok(sil.visible && w.silencer)
+  assert.ok(sil.position.equals(rest) && palm.position.equals(grip))
+  assert.equal(sil.rotation.z, 0)
+  assert.equal(w.mag.ammo, 12)
+})
+
+test('interruption before and after the silencer hand-off leaves no stray part', () => {
+  const { w, view, update, cues } = rig('usp')
+  for (const [frames, attached] of [
+    [22, true],
+    [45, false],
+  ] as const) {
+    w.toggleSilencer()
+    update(frames)
+    w.switchTo(0)
+    update(31)
+    w.toggleSilencer()
+    assert.equal(w.action, '')
+    w.switchTo(1)
+    update(31)
+    const sil = view.rig.getObjectByName('usp')!.getObjectByName('sil')!
+    assert.equal(w.silencer, attached)
+    assert.equal(sil.visible, attached)
+    assert.equal(sil.rotation.z, 0)
+  }
+  assert.deepEqual(cues, ['silencer'])
+  w.toggleSilencer()
+  w.tick(2, (n) => cues.push(n))
+  update(1)
+  assert.ok(w.silencer)
+  assert.deepEqual(cues, ['silencer', 'silencer'])
+})
+
+test('manual lever tracks the support glove through a queued reload and one ejection', () => {
+  for (const id of ['awp', 'scout']) {
+    const { w, model, view, update, cues } = rig(id)
+    const bolt = model.getObjectByName('bolt')!,
+      hand = view.pieces[0].l
+    const rest = hand.position.clone()
+    w.fire()
+    update(1)
+    w.reload()
+    update(12)
+    assert.ok(hand.position.distanceTo(rest) > 22)
+    const offset = hand.position.z - bolt.position.z
+    assert.ok(bolt.rotation.z < -0.46)
+    update(7)
+    assert.ok(bolt.position.z > 6.8)
+    assert.ok(Math.abs(hand.position.z - bolt.position.z - offset) < 1e-6)
+    assert.deepEqual(cues, ['cycle'])
+    assert.equal(w.progress, 0)
+    update(25)
+    assert.ok(hand.position.distanceTo(rest) < 1e-5)
+    assert.ok(w.progress < 1e-5)
+    update(Math.ceil(w.gun.reload / step) + 1)
+    assert.deepEqual(cues, ['cycle', 'out', 'in'])
+    assert.equal(w.mag.ammo, w.gun.capacity)
+    assert.equal(w.action, '')
+    assert.ok(hand.position.equals(rest))
+  }
+})
+
+test('each inspection has a distinct arc and every draw/inspection returns to the idle grip', async () => {
+  const { pose } = await import('../src/motion')
+  const arcs = new Set<string>()
+  for (const g of WEAPONS) {
+    if (g.id === 'dualies') continue // two independent wrist pivots tested above
+    const w = new Arsenal()
+    assert.ok(w.equipWeapon(g.id, g.team === 't' ? 1 : 0))
+    w.tick(1, () => {})
+    const idle = pose(w)
+    for (const action of ['draw', 'inspect']) {
+      w.start(action, 1)
+      const path = []
+      for (let i = 0; i <= 120; i++) {
+        w.elapsed = i / 120
+        const current = pose(w)
+        assert.ok(current.every(Number.isFinite))
+        path.push(current)
+      }
+      assert.deepEqual(path.at(-1), idle, g.id)
+      if (action === 'inspect') {
+        assert.deepEqual(path[0], idle)
+        arcs.add(JSON.stringify([path[76], path[91]]))
+      }
+    }
+  }
+  assert.equal(arcs.size, WEAPONS.length - 1)
+})
+
+test('pump never stops midway when reload or inspection is tapped during the shot', () => {
+  for (const [id, action] of [
+    ['nova', 'reload'],
+    ['spas', 'inspect'],
+  ]) {
+    const { w, model, view, update, cues } = rig(id)
+    const pump = model.getObjectByName('pump')!
+    const hand = view.pieces[0].l
+    const start = hand.position.clone()
+    w.fire()
+    update(5)
+    w.start(action, action === 'inspect' ? w.gun.inspect : w.gun.reload)
+    update(13)
+    assert.equal(w.progress, 0)
+    assert.ok(pump.position.z > 5)
+    assert.ok(Math.abs(hand.position.z - start.z - pump.position.z) < 1e-6)
+    assert.deepEqual(cues, ['cycle'])
+    update(15)
+    assert.ok(w.progress > 0)
+    update(Math.ceil(w.duration / step))
+    assert.equal(w.mag.ammo, w.gun.capacity - Number(action === 'inspect'))
+    assert.ok(hand.position.equals(start))
+    assert.equal(cues.filter((v) => v === 'cycle').length, 1)
+  }
+})
+test('grip magazines and belt box clear the receiver before swinging to the side', () => {
+  for (const id of ['mp7', 'mac10', 'm249']) {
+    const { w, model, update } = rig(id)
+    const mag = model.getObjectByName('mag')!,
+      home = mag.position.clone()
+    w.fire()
+    w.reload()
+    update(Math.round((w.duration * 0.32) / step))
+    assert.ok(mag.position.y < home.y - 1)
+    assert.equal(mag.position.x, home.x)
+    update(Math.round((w.duration * 0.14) / step))
+    assert.ok(mag.position.x < home.x - 4)
+    assert.ok(mag.position.y < home.y - 15)
+    update(Math.ceil((w.duration * 0.57) / step))
+    assert.ok(home.equals(mag.position) && mag.visible)
+    assert.ok(mag.quaternion.angleTo(new T.Quaternion()) < 1e-7)
+  }
+})
+
+test('belt advances after each shot and shows only available links on a partial refill', () => {
+  const { w, model, update } = rig('m249')
+  const box = model.getObjectByName('mag')!
+  const belt = box.getObjectByName('belt')!
+  const count = (n: number) => {
+    for (const mesh of belt.children) {
+      assert.ok(mesh instanceof T.Mesh)
+      const g = mesh.geometry
+      assert.equal(g.drawRange.count * 7, g.attributes.position.count * n)
+    }
+  }
+  count(7)
+  w.mag.ammo = 2
+  w.mag.reserve = 4
+  w.fire()
+  update(1)
+  assert.ok(belt.rotation.y > 0.15)
+  count(1)
+  update(6)
+  assert.equal(belt.rotation.y, 0)
+  w.fire()
+  update(7)
+  count(0)
+  w.reload()
+  update(Math.round(w.duration * 0.56 / step))
+  assert.ok(!box.visible)
+  count(4)
+  w.switchTo(1)
+  update(30)
+  w.switchTo(0)
+  update(30)
+  count(0)
+  w.reload()
+  update(Math.ceil(w.duration / step))
+  count(4)
+  assert.deepEqual(w.mag, { ammo: 4, reserve: 0 })
 })

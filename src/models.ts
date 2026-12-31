@@ -1,6 +1,7 @@
 import { pairedPart, posePair, punch, slideTravel } from './paired-motion'
 import { prepareWeaponArt } from './weapon-finishes'
 import { pose } from './motion'
+import { boltKnob } from './marksman'
 import {
   makeArenaProp,
   makeHeldProp,
@@ -496,6 +497,7 @@ export class View {
       primary?: Point
       muzzleUncovered?: [number, number, number]
       sil?: T.Object3D
+      silHome?: T.Vector3
       magContact?: [number, number, number]
       bolt?: T.Object3D
       trigger?: T.Object3D
@@ -684,7 +686,8 @@ export class View {
         const mag =
           id === 'dualies' ? undefined : prop.body.getObjectByName('mag')
         const fresh = mag?.clone(),
-          home = mag?.position.clone()
+          home = mag?.position.clone(),
+          sil = prop.body.getObjectByName('sil')
         if (fresh) {
           fresh.visible = false
           prop.body.add(fresh)
@@ -728,7 +731,8 @@ export class View {
           support: prop.support,
           primary: prop.primary,
           muzzleUncovered: prop.muzzleUncovered,
-          sil: prop.body.getObjectByName('sil'),
+          sil,
+          silHome: sil?.position.clone(),
           magContact,
           trigger: prop.body.getObjectByName('trigger'),
           bolt: prop.body.getObjectByName('bolt'),
@@ -772,7 +776,7 @@ export class View {
     const bolt = variant ? variant.bolt : base.bolt
     const sil = variant ? variant.sil : base.sil
     const trigger = variant ? variant.trigger : base.trigger
-    const load = a === 'reload',
+    const load = a === 'reload' && w.since >= w.cycleDuration,
       ak = i === 0,
       blade = i === 2
     const grip = load
@@ -829,6 +833,11 @@ export class View {
     const single = !carried && !blade && !dual
     const impulse = single ? punch(w.since) : 0
     const k = single ? impulse + punch(w.previousShot) : 0
+    const lever = !!bolt && (id === 'awp' || id === 'scout')
+    const cycling = lever && w.since < w.cycleDuration
+    const handle = cycling
+      ? wave(w.since, 0.018, 0.175) - wave(w.since, 0.58, 0.75)
+      : 0
     const compact = w.gun.category === 'smgs'
     const lift = stockGrip
       ? 0.037
@@ -872,7 +881,8 @@ export class View {
           pace * stride * bob +
           this.lagX -
           2.4 * sidearmCloseup -
-          3.8 * longArtCloseup,
+          3.8 * longArtCloseup +
+          1.65 * handle,
         y +
           framing[1] * frameBlend +
           3.8 * sidearmCloseup +
@@ -889,20 +899,25 @@ export class View {
           k * travel +
           run * (ak ? 2 : 4) -
           8.5 * sidearmCloseup -
-          8.8 * longArtCloseup,
+          8.8 * longArtCloseup -
+          4.65 * handle,
       )
       .multiplyScalar(0.01)
     this.rig.rotation.set(
       rx + k * lift - run * (blade ? 0.31 : ak ? 0.16 : 0.09) + this.lagY,
-      ry + run * (blade ? 0.22 : ak ? 0.19 : 0.06),
-      rz + pace * 0.046 * bob * stride + (ak ? 0 : 0.004) * k,
+      ry + run * (blade ? 0.22 : ak ? 0.19 : 0.06) + 0.16 * handle,
+      rz + pace * 0.046 * bob * stride + (ak ? 0 : 0.004) * k - 0.23 * handle,
       'YXZ',
     )
     if (settle < 1) {
       this.rig.position.lerp(this.previousRigPosition, 1 - settle)
       this.rig.quaternion.slerp(this.previousRigRotation, 1 - settle)
     }
-    if (sil) sil.visible = w.silencer
+    if (sil && variant?.silHome) {
+      sil.position.copy(variant.silHome)
+      sil.rotation.set(0, 0, 0)
+      sil.visible = w.silencer
+    }
     if (trigger) trigger.rotation.x = -impulse * 0.28
     if (bolt && !dual) {
       // A sidearm stays locked back until the replacement magazine seats.
@@ -915,13 +930,16 @@ export class View {
       !load && !check
         ? wave(w.since, 0.115, 0.29) - wave(w.since, 0.32, 0.49)
         : 0
-    if (bolt && (id === 'awp' || id === 'scout')) {
+    if (bolt && lever) {
       const age = !load && !check ? w.since : 10
-      const lift = wave(age, 0.09, 0.19) - wave(age, 0.51, 0.63)
-      bolt.rotation.z = -0.49 * lift
+      const lift = wave(age, 0.14, 0.22) - wave(age, 0.49, 0.58)
+      bolt.rotation.z =
+        -0.49 *
+        (lift +
+          (load && w.empty ? wave(t, 0.8, 0.83) - wave(t, 0.92, 0.96) : 0))
       bolt.position.z =
         6.9 *
-        (wave(age, 0.16, 0.31) -
+        (wave(age, 0.19, 0.31) -
           wave(age, 0.36, 0.53) +
           rack * wave(t, 0.81, 0.865))
     }
@@ -959,6 +977,9 @@ export class View {
         Math.PI * ((load ? 2 * wave(t, 0.33, 0.71) : 0) - k / 3)
     }
     if (mag && fresh && home) {
+      // Hide the exchange below the screen while the support palm swaps
+      // the two rigid props. A long top-fed clip needs a wider exit arc.
+      const exchange = load ? wave(t, 0.368, 0.47) - wave(t, 0.495, 0.605) : 0
       for (const part of [mag, fresh]) {
         part.visible = part === mag ? !load || t < 0.48 : load && t >= 0.48
         part.position.copy(home)
@@ -972,6 +993,37 @@ export class View {
             new V(-17 * arc, 6 * lift - 13 * arc, 14 * back - 10 * arc),
           )
           part.rotation.x = 0.18 * lift - 0.73 * arc
+        } else if (id === 'mp7' || id === 'mac10') {
+          // Follow the raked grip until the upper edge clears the glove.
+          const away = wave(pull, 0.69, 1)
+          part.position.add(
+            new V(-6 * away, -18.5 * pull - 37 * exchange, 3.7 * pull),
+          )
+          part.rotation.x = 0.27 * away
+        } else if (id === 'm249') {
+          const away = wave(pull, 0.32, 1)
+          part.position.add(
+            new V(-9.8 * away, -16.3 * pull - 32 * exchange, 2 * pull),
+          )
+          part.rotation.z = -0.29 * away
+          if (part.visible) {
+            // Both props share buffers, so only the visible box may update
+            // the draw range. The incoming belt can be shorter than seven.
+            const belt = part.getObjectByName('belt')!
+            const links = Math.min(
+              7,
+              w.mag.ammo + (part === fresh ? w.mag.reserve : 0),
+            )
+            belt.rotation.y =
+              ((Math.PI * 0.57) / 6) * (1 - wave(w.since, 0, 0.087))
+            for (const mesh of belt.children) {
+              if (mesh instanceof T.Mesh)
+                mesh.geometry.setDrawRange(
+                  0,
+                  (mesh.geometry.attributes.position.count / 7) * links,
+                )
+            }
+          }
         } else {
           const rear = id === 'famas'
           part.position.add(
@@ -1058,6 +1110,29 @@ export class View {
         .premultiply(inverse)
     } else if (dual) {
       // Each mirrored palm stays with its own screen prop.
+    } else if (sil && w.adjustingSilencer) {
+      // The gesture plays in reverse on attachment. Align the glove to
+      // the moving part until both pass below the bottom of the view.
+      const u = a === 'attach' ? 1 - t : t
+      const grasp = wave(u, 0.01, 0.26) - wave(u, 0.81, 1)
+      const twist = wave(u, 0.265, 0.5)
+      const lift = wave(u, 0.5, 0.62)
+      const stow = wave(u, 0.58, 0.81)
+      sil.visible = u < 0.81
+      sil.rotation.set(-0.49 * stow, 0.38 * stow, 0.82 * twist)
+      sil.position.add(
+        new V(-12 * stow, -55 * stow, 17 * stow - 6.5 * lift - 0.56 * twist),
+      )
+      const palm = new V(-0.49, -2.32, -5.05)
+        .applyQuaternion(sil.quaternion)
+        .add(sil.position)
+      l.position.lerp(palm, grasp)
+      l.position.x -= 9 * Math.sin(grasp * Math.PI)
+      l.position.y -= 4 * Math.sin(grasp * Math.PI)
+      const rotate = new T.Quaternion().setFromEuler(
+        new T.Euler(1.55, 0, -0.4, 'ZYX'),
+      )
+      l.quaternion.slerp(rotate.premultiply(sil.quaternion), grasp)
     } else if (load && mag) {
       if (fit && variant?.magContact && id !== 'ak47' && id !== 'usp') {
         const target = new V(...variant.magContact)
@@ -1069,7 +1144,13 @@ export class View {
         l.position.lerp(target, grip)
         const reachArc = Math.sin(grip * Math.PI)
         const top = id === 'p90'
-        l.position.x -= reachArc * (top || id === 'famas' ? 10 : ak ? 3.5 : 2.2)
+        const wide =
+          top ||
+          id === 'famas' ||
+          id === 'm249' ||
+          id === 'mp7' ||
+          id === 'mac10'
+        l.position.x -= reachArc * (wide ? 10 : ak ? 3.5 : 2.2)
         if (top) l.position.y += reachArc * 4.8
         // After the part returns, the off hand settles on the annotated
         // resting point. No reaching through the original art mesh.
@@ -1161,6 +1242,27 @@ export class View {
       l.position.addScaledVector(new V(-2.8, -5.2, 2.1), arriving)
       l.rotation.z += arriving * 0.17
     }
+    const holdLever = lever ? (cycling ? handle : rack) : 0
+    if (i === 0) {
+      // Curl over the small lever, open back up around the wider fore-end.
+      const thumb = l.getObjectByName('thumb1')!
+      thumb.rotation.set(-0.49 * holdLever, -0.43 * holdLever, 0)
+    }
+    if (bolt && holdLever) {
+      // The glove leaves the fore-end on an outside arc and follows the
+      // lever in both rotation and translation, including on an empty reload.
+      const contact = holdLever
+      const knob = new V(...boltKnob)
+        .applyQuaternion(bolt.quaternion)
+        .add(bolt.position)
+      const reach = knob.add(new V(-1.47, 1.05, -0.21))
+      l.position.lerp(reach, contact)
+      l.position.x -= 7.8 * Math.sin(contact * Math.PI)
+      const hold = new T.Quaternion().setFromEuler(
+        new T.Euler(0.23, -0.39, 0.28 + bolt.rotation.z * 0.73),
+      )
+      l.quaternion.slerp(hold, contact)
+    }
     if (settle < 1 && !mirrored) {
       l.position.lerp(this.previousLeftPosition, 1 - settle)
       l.quaternion.slerp(this.previousLeftRotation, 1 - settle)
@@ -1179,7 +1281,10 @@ export class View {
         .add(h.position)
       const arm = this.arms[j]
       arm.position.copy(wrist)
-      const elbow = toRig(new V(...viewElbows[mirrored && !j ? 2 : i][j]))
+      const end = new V(...viewElbows[mirrored && !j ? 2 : i][j])
+      if (j === 0 && sil && w.adjustingSilencer)
+        end.x -= 24 * (wave(t, 0, 0.21) - wave(t, 0.8, 1))
+      const elbow = toRig(end)
       const dir = elbow.sub(wrist)
       arm.scale.x = clamp(Math.abs(h.scale.x), 0.87, 1.07)
       arm.scale.z = clamp(Math.abs(h.scale.z), 0.9, 1.08)
@@ -1210,6 +1315,7 @@ export class View {
       )
       for (let f = 0; f < 4; f++) {
         const joint = h.getObjectByName('digit' + f + '1')!
+        joint.rotation.z = j === 0 ? (0.32 + f * 0.065) * holdLever : 0
         joint.rotation.y =
           j === 0 && !dual
             ? -0.44 * Math.sin(grip * Math.PI)

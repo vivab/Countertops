@@ -42,6 +42,54 @@ const draw: Key[][] = [
     [0.52, 17, -10, -36, 0.68, 0.97, 2.93],
   ],
 ]
+// Keep the incoming mass on the same side as the grip. Light weapons
+// arrive high, long barrels rise in a slower arc, and the heavy box settles
+// below the line of sight. All converge on the same authored rest pose.
+const drawByCategory: Record<string, Key[]> = {
+  shotguns: [
+    [0, 27, -31, -29, -0.5, 0.25, 0.45],
+    [0.42, 21, -16, -33, -0.1, 0.35, 0.23],
+    [0.74, 16, -10.6, -31, 0.034, 0.02, -0.09],
+  ],
+  smgs: [
+    [0, 7, -27, -22, 0.07, 0.61, -0.92],
+    [0.51, 13, -11.2, -33, 0.1, 0.1, -0.41],
+    [0.78, 17.6, -10.5, -31, 0.04, -0.02, -0.04],
+  ],
+  snipers: [
+    [0, 29, -35, -30, -0.58, 0.08, -0.54],
+    [0.48, 23, -15.5, -34, -0.07, 0.21, -0.19],
+    [0.82, 17.8, -11, -30.8, 0.018, -0.02, -0.045],
+  ],
+  machineguns: [
+    [0, 12, -38, -31, -0.4, 0.54, 0.58],
+    [0.46, 16.4, -16, -37, -0.08, 0.17, 0.27],
+    [0.78, 17.4, -12.4, -32, 0.012, -0.04, -0.015],
+  ],
+}
+const drawById: Record<string, Key[]> = {
+  sawedoff: [
+    [0, 30, -26, -21, 0.13, 0.73, 0.67],
+    [0.51, 20, -13, -33, 0.22, 0.28, 0.19],
+    [0.78, 17.7, -10.8, -31, 0.043, 0.01, -0.08],
+  ],
+  revolver: [
+    [0, 25, -28, -21, -0.44, 0.21, 0.8],
+    [0.49, 16, -9, -29, 0.35, 0.16, 0.15],
+    [0.78, 14, -5.8, -37, 0.056, -0.03, -0.12],
+  ],
+  'knife-t': [
+    [0, 8, -23, -21, -0.32, 2.01, 1.27],
+    [0.42, 14, -12, -32, 0.51, 1.48, 1.84],
+    [0.72, 20, -11, -38, 0.41, 0.89, 2.79],
+  ],
+}
+const silencerCheck: Key[] = [
+  [0.22, 10.4, -6.4, -39, 0.14, 0.66, -0.16],
+  [0.4, 10, -5.9, -40, 0.11, 0.84, -0.04],
+  [0.61, 10.6, -6.1, -39.5, 0.16, 0.8, -0.15],
+  [0.79, 10, -6.3, -38, 0.21, 0.43, -0.23],
+]
 const strikes: Key[][] = [
   [
     [0.17, 25, -10, -34, 0.4, 0.45, 2.46],
@@ -110,7 +158,27 @@ const cylinder: Key[] = [
   [0.81, 10, -9, -39, -0.13, 0.43, -0.33],
   [0.92, 12, -7, -36, 0.09, 0.23, 0.17],
 ]
+// The hand comes underneath a short grip magazine. The belt box is
+// lifted toward the player instead and leaves room for the hanging links.
+const gripMagazine: Key[] = [
+  [0.19, 13, -5, -42, 0.29, 0.57, -0.75],
+  [0.36, 12, -3.4, -43, 0.26, 0.77, -0.93],
+  [0.61, 11, -4.1, -42, 0.25, 0.72, -0.82],
+  [0.7, 10.2, -3.5, -43, 0.23, 0.64, -0.68],
+  [0.84, 13, -9.1, -39, 0.08, 0.38, 0.17],
+]
+const beltBox: Key[] = [
+  [0.19, 16, -9, -44, 0.04, 0.41, -0.23],
+  [0.38, 15, -7, -47, 0.11, 0.66, -0.45],
+  [0.57, 14, -8, -48, 0.15, 0.65, -0.39],
+  [0.69, 13, -6.7, -48.5, 0.12, 0.59, -0.49],
+  [0.77, 13, -7.5, -48, 0.17, 0.47, -0.27],
+  [0.87, 12, -8, -44, 0.11, 0.3, 0.15],
+]
 const reloadById: Record<string, Key[]> = {
+  mp7: gripMagazine,
+  mac10: gripMagazine,
+  m249: beltBox,
   p90: topMagazine,
   famas: rearMagazine,
   sawedoff: breakOpen,
@@ -146,28 +214,120 @@ const shortCheck: Key[] = [
   [0.57, 5, -5, -40, 0.12, 0.92, 0.16],
   [0.74, 10, -9, -43, 0.26, 0.5, 0.61],
 ]
+// Keep a readable broadside at the start of inspection. The second look
+// follows the feature in question (top sight, feed, stock or blade).
+const turn = (start: Key[], focus: Key, exit: Key): Key[] => [
+  start[0],
+  start[1],
+  focus,
+  exit,
+]
 const inspectionById: Record<string, Key[]> = {
+  akr12: turn(
+    inspect[0],
+    [0.59, 9, -11, -40, 0.24, 0.46, 0.82],
+    [0.81, 11, -9, -42, 0.14, 0.4, 0.48],
+  ),
+  m4: turn(
+    inspect[0],
+    [0.62, 6, -7.5, -44, 0.08, 0.8, 0.29],
+    [0.8, 8, -10, -37, 0.12, 0.13, 0.01],
+  ),
+  m4a1: turn(
+    inspect[0],
+    [0.63, 8, -10.6, -42, 0.12, 0.31, 0.44],
+    [0.76, 8, -10, -37, 0.07, 0.11, 0.06],
+  ),
+  famas: turn(
+    inspect[0],
+    [0.61, 6, -5.3, -48, -0.06, 1.1, -0.11],
+    [0.78, 8, -8, -42, 0.03, 0.59, 0.54],
+  ),
+  galil: turn(
+    inspect[0],
+    [0.63, 7, -6, -44, -0.08, 0.87, -0.79],
+    [0.81, 13, -11, -39, 0.09, 0.52, -0.23],
+  ),
+  m249: turn(
+    inspect[0],
+    [0.61, 10, -5, -46, 0.2, 0.56, -0.92],
+    [0.81, 11, -9, -44, 0.08, 0.39, 0.14],
+  ),
+  mp5: turn(
+    shortCheck,
+    [0.58, 9, -5.1, -42, 0.3, 0.85, -0.85],
+    [0.8, 9, -9, -35, 0.18, 0.18, 0.1],
+  ),
+  ump45: turn(
+    shortCheck,
+    [0.61, 5, -8.5, -43, -0.05, 0.8, 0.49],
+    [0.86, 15, -10, -37, 0.13, 0.27, 0.19],
+  ),
+  deagle: turn(
+    inspect[1],
+    [0.62, 4, -5, -35, 0.51, 0.88, 0.26],
+    [0.76, 3, -8, -34, 0.42, 0.69, 0.84],
+  ),
+  p250: turn(
+    inspect[1],
+    [0.56, 1, -5, -31, 0.12, 0.52, -0.33],
+    [0.78, 6, -7, -36, 0.28, 0.08, 0.51],
+  ),
+  'knife-t': turn(
+    inspect[2],
+    [0.58, 6, -7, -36, 0.73, 0.77, 4.12],
+    [0.8, 12, -10, -38, 0.29, 1.45, 4.77],
+  ),
   revolver: drumCheck,
   nova: lowSweep,
-  spas: lowSweep,
-  xm1014: lowSweep,
-  sawedoff: lowSweep,
+  spas: turn(
+    lowSweep,
+    [0.58, 10, -8, -46, 0.23, 0.76, 0.66],
+    [0.77, 8, -11, -40, 0.09, 0.13, 0.18],
+  ),
+  xm1014: turn(
+    lowSweep,
+    [0.65, 12, -10, -49, -0.06, 0.87, 0.38],
+    [0.83, 14, -9, -41, 0.13, 0.68, 0.06],
+  ),
+  sawedoff: turn(
+    lowSweep,
+    [0.61, 6, -6, -39, 0.31, 0.89, -0.87],
+    [0.8, 13, -9, -38, 0.41, 0.53, 0.14],
+  ),
   awp: scopeCheck,
-  scout: scopeCheck,
-  g3sg1: scopeCheck,
-  mac10: shortCheck,
-  mp7: shortCheck,
+  scout: turn(
+    scopeCheck,
+    [0.64, 10, -8, -45, 0.03, 0.84, 0.55],
+    [0.81, 12, -12, -34, 0.13, 0.11, 0.02],
+  ),
+  g3sg1: turn(
+    scopeCheck,
+    [0.6, 8, -6, -44, 0.16, 0.77, -0.85],
+    [0.83, 9, -11, -39, 0.1, 0.23, 0.18],
+  ),
+  mac10: turn(
+    shortCheck,
+    [0.62, 10, -8, -42, 0.24, 0.93, 0.67],
+    [0.81, 7, -7, -43, 0.36, 0.45, 0.23],
+  ),
+  mp7: turn(
+    shortCheck,
+    [0.57, 5, -6, -40, 0.29, 0.61, -0.76],
+    [0.81, 12, -9, -40, 0.19, 0.17, 0.16],
+  ),
   p90: shortCheck,
 }
 
 export function pose(w: Arsenal): Pose {
   const i = w.slot,
     t = w.progress
-  const keys =
-    w.action === 'inspect'
+  const keys = w.adjustingSilencer
+    ? silencerCheck
+    : w.action === 'inspect'
       ? (inspectionById[w.gun.id] ?? inspect[i])
       : w.action === 'draw'
-        ? draw[i]
+        ? (drawById[w.gun.id] ?? drawByCategory[w.gun.category] ?? draw[i])
         : w.action === 'slash'
           ? strikes[w.strike]
           : w.action === 'reload'

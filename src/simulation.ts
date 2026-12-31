@@ -67,6 +67,17 @@ export class Arsenal {
       (this.gun.mode === 'pump' && this.gun.id !== 'sawedoff')
     )
   }
+  // A queued reload/inspection starts once the support hand is free.
+  get cycleDuration() {
+    return this.gun.mode === 'bolt' ? 0.75 : this.manualCycle ? 0.49 : 0
+  }
+  get adjustingSilencer() {
+    return this.action === 'attach' || this.action === 'detach'
+  }
+  toggleSilencer() {
+    if (this.action || this.gun.id !== 'usp') return
+    this.start(this.silencer ? 'detach' : 'attach', 1.16)
+  }
   get mag() {
     return this.mags[this.slot]
   }
@@ -127,8 +138,17 @@ export class Arsenal {
     this.heat = Math.max(0, this.heat - 1.95 * cooling)
     if (this.since > 0.46) this.chain = 0
     const prev = this.progress
-    this.elapsed += dt
+    const usesSupport = this.action === 'reload' || this.action === 'inspect'
+    this.elapsed += usesSupport
+      ? clamp(this.since - this.cycleDuration, 0, dt)
+      : dt
     if (this.duration - this.elapsed < 1e-8) this.elapsed = this.duration
+    if (this.adjustingSilencer && prev < 0.5 && this.progress >= 0.5) {
+      // The physical hand-off commits the change. Switching weapons before
+      // contact cancels it, switching after contact keeps the new state.
+      this.silencer = this.action === 'attach'
+      cue('silencer')
+    }
     if (this.action === 'reload') {
       if (this.gun.id === 'dualies') {
         for (const left of [false, true]) {

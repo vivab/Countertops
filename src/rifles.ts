@@ -667,20 +667,25 @@ function magazine(c: Sculpt, id: string) {
       0,
       0.06,
     )
+  const mag = c.finish('magazine-surface')
   if (drum) {
-    // The short belt and box move as one, even when rotated off the rig.
+    // Batch seven identical links by finish around the feed arc. This
+    // preserves link order for the per-material draw ranges at low ammo.
+    const links = new Sculpt(c.palette)
     for (let i = 0; i < 7; i++) {
       const a = (i / 6) * Math.PI * 0.57,
-        x = -3.2 - 5.37 * Math.sin(a),
-        z = 0.78 - 5.33 * Math.cos(a)
-      c.tube('lens', [x, -0.49, z], 0.61, 5.63, 'y')
-      c.block('dark', [x, -0.11, z], [1.94, 1.6, 0.7], 0, 0.22)
-      c.tube('metal', [x, -3.29, z], 0.47, 1.32, 'y')
-      c.tube('dark', [x, 0.62, z], 0.66, 0.96, 'y')
-      c.tube('dark', [x, 2.18, z], 0.26, 0.36, 'y')
+        x = -5.37 * Math.sin(a),
+        z = -5.33 * Math.cos(a)
+      links.tube('lens', [x, -0.49, z], 0.61, 5.63, 'y')
+      links.block('dark', [x, -0.11, z], [1.94, 1.6, 0.7], 0, 0.22)
+      links.tube('metal', [x, -3.29, z], 0.47, 1.32, 'y')
+      links.tube('dark', [x, 0.62, z], 0.66, 0.96, 'y')
+      links.tube('dark', [x, 2.18, z], 0.26, 0.36, 'y')
     }
+    const belt = links.finish('belt')
+    belt.position.set(-3.2, 0, 0.78)
+    mag.add(belt)
   }
-  const mag = c.finish('magazine-surface')
   const parent = new T.Group()
   parent.name = 'mag'
   parent.position.set(0, -2.43, id === 'famas' ? 11.6 : -10.69)

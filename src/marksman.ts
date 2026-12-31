@@ -2,6 +2,9 @@ import { Sculpt, type Palette, type Point } from './sculpt'
 import { sweptStock } from './shotguns'
 import type { HeldArtProp } from './view-skins'
 
+// Wrist animation follows this contact in the moving lever's local frame.
+export const boltKnob: Point = [-5.19, 0.28, 1.01]
+
 const palettes: Record<string, Palette> = {
   awp: {
     shell: 0x30353a,
@@ -449,7 +452,7 @@ export function marksman(id: string): HeldArtProp {
       [-4.22, 0.48, 0.41],
       [-5.21, 0.19, 1.03],
     ])
-    bolt.globe('dark', [-5.19, 0.28, 1.01], big ? 1.1 : 0.88)
+    bolt.globe('dark', boltKnob, big ? 1.1 : 0.88)
   } else bolt.tube('shell', [-1.72, 2.13, -33], 0.68, 3.43, 'x')
   glass(c, id)
   const length = scout ? 3.88 : big ? 6.42 : 11

@@ -1,10 +1,17 @@
-# Countertops 0.11.0
+# Countertops 0.11.1
 
 [Открыть игру](https://vivab.github.io/Countertops/) · [Сразу на полигон с АК-47](https://vivab.github.io/Countertops/?mode=training&team=t)
 
 Браузерный тактический FPS с полигоном и оригинальной картой QASR PASS. В локальном матче 5×5 участвуют один игрок и девять ботов. Игра рассчитана на горизонтальный экран телефона и требует WebGL 2.
 
 [Парные пистолеты](https://vivab.github.io/Countertops/?mode=training&team=ct&weapon=dualies) · [Nova](https://vivab.github.io/Countertops/?mode=training&team=ct&weapon=nova) · [Обрез](https://vivab.github.io/Countertops/?mode=training&team=ct&weapon=sawedoff) · [P90](https://vivab.github.io/Countertops/?mode=training&team=ct&weapon=p90)
+
+## Версия 0.11.1
+
+- При осмотре каждой модели кисти меняют угол поворота, чтобы показать детали корпуса, прицела или ложи. Для дробовиков, пистолетов-пулемётов, снайперских винтовок и пулемёта появились разные движения при доставании. Отдельные анимации получили револьвер, обрез и нож Т.
+- На [USP](https://vivab.github.io/Countertops/?mode=training&team=ct&weapon=usp) кнопка дополнительного действия запускает снятие или установку глушителя. Звук и отметка «S» меняются, когда деталь отделяется или встаёт на место. Если переключить оружие до этого момента, глушитель останется в прежнем состоянии.
+- На [AWP](https://vivab.github.io/Countertops/?mode=training&team=ct&weapon=awp) и [Scout](https://vivab.github.io/Countertops/?mode=training&team=ct&weapon=scout) левая рука после выстрела переходит с цевья на рукоятку затвора. Если в это время нажать перезарядку или осмотр, действие начнётся после возврата руки. Такая же очередь действует для движения цевья Nova и SPAS.
+- У [M249](https://vivab.github.io/Countertops/?mode=training&team=ct&weapon=m249) лента сдвигается при стрельбе. Последние семь патронов видны по отдельности. Когда патронов в запасе мало, новый короб показывает фактический остаток. При смене магазина MP7 и MAC-10 левая кисть сначала ведёт его вдоль рукоятки.
 
 ## Версия 0.11.0
 

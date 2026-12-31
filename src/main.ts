@@ -512,7 +512,10 @@ export async function play({ mode, selectedTeam, canvas, control, ui }: GameSess
   const spread = () =>
     w.spread(player.speed, player.duck, player.ground) * (scoped ? 0.42 : 1)
   function weaponCue(kind: string) {
-    if (kind === 'cycle') {
+    if (kind === 'silencer') {
+      sound(w.silencer ? 'in' : 'out')
+      message(w.silencer ? 'С глушителем' : 'Без глушителя')
+    } else if (kind === 'cycle') {
       fx.eject(camera, false, w.gun)
       sound('bolt')
     } else sound(kind)
@@ -635,12 +638,7 @@ export async function play({ mode, selectedTeam, canvas, control, ui }: GameSess
     const alt = control.take('alt')
     if (playing && alt && !w.action) {
       if (w.gun.scoped) setScope(!scoped)
-      else if (w.gun.id === 'usp') {
-        w.silencer = !w.silencer
-        w.start('draw', 0.41)
-        sound('in')
-        message(w.silencer ? 'С глушителем' : 'Без глушителя')
-      }
+      else if (w.gun.id === 'usp') w.toggleSilencer()
     }
     const key = (k: string) => Number(control.down(k))
     const x = key('KeyD') - key('KeyA') + control.x,
@@ -956,7 +954,7 @@ export async function play({ mode, selectedTeam, canvas, control, ui }: GameSess
           ? 'Альтернативное действие'
           : 'Глушитель',
     )
-    el('alt').classList.toggle('active', scoped)
+    el('alt').classList.toggle('active', scoped || w.adjustingSilencer)
     el('sight').style.visibility = scoped || holdingBomb ? 'hidden' : ''
     fireButton.style.display = dead && !spectator ? 'none' : ''
     control.updateReloadButton(
