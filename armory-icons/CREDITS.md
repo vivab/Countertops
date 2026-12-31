@@ -1,16 +1,15 @@
 # Countertops armory previews — original collection
 
-All 33 transparent inventory artwork files are offline renders of the game's
-own original, decorative arcade prop geometry and procedural materials from
-`src/view-skins.ts` and `src/arena-props.ts`. No externally sourced held-item
-models or artwork are used. Camera framing and lighting serve inventory
-readability only. The dual sidearms show two instances of the actual same
-game art, staged together in the studio view; fake flash deliberately uses the
-identical preview as flash.
+The transparent inventory icons are rendered from the game's 3D models in
+`src/view-skins.ts`, `src/rifles.ts`, `src/compact.ts`, `src/shotguns.ts`,
+`src/marksman.ts`, `tools/weapons.ts` and `src/arena-props.ts`. Weapon finishes
+use [local CC0 surface scans](../third-party/finishes/CREDITS.md). The studio
+stages both sidearms together for the pair. Both flash items share a preview.
 
-Reproduce the complete catalogue from the current source checkout:
+To reproduce the full catalogue, run the following commands.
 
 ```sh
+npm run assets
 CHROMIUM=/path/to/chromium node tools/bake-armory-icons.mjs --all
 ```
 
