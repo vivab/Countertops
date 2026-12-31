@@ -34,16 +34,19 @@ function localTexture(
         ? '#eeeeee'
         : surfaces[kind][0]
   c.fillRect(0, 0, 2, 2)
-  const tex = new T.CanvasTexture(canvas)
+  const tex = new T.Texture<HTMLCanvasElement | HTMLImageElement>(canvas)
+  tex.needsUpdate = true
   tex.name = `ctr-surface-${kind}-${role}`
   tex.colorSpace = role === 'color' ? T.SRGBColorSpace : T.NoColorSpace
   tex.wrapS = tex.wrapT = T.RepeatWrapping
   tex.anisotropy = 4
   const image = new Image()
   image.onload = () => {
-    canvas.width = image.naturalWidth
-    canvas.height = image.naturalHeight
-    c.drawImage(image, 0, 0)
+    // A cold connection can leave the 2x2 fallback on the GPU for many
+    // frames. WebGL2 texture storage is immutable once uploaded. Release it
+    // before replacing the source, preserving the material's texture handle.
+    tex.dispose()
+    tex.image = image
     tex.needsUpdate = true
   }
   const folder = kind in medina ? 'medina' : 'environment'

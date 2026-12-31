@@ -71,7 +71,7 @@ export class Range {
       h: number,
       l: number,
       color: number,
-      map = rough,
+      map: T.Texture = rough,
       angle = 0,
     ) {
       const g = new T.BoxGeometry(w, h, l)

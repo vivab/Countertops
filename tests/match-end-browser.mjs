@@ -13,10 +13,32 @@ const capture = async (name) => {
   }
 }
 async function start(mode) {
-  await page.goto(new URL('?mode=' + mode + '&team=ct', base).href)
+  // Reproduce a cold phone load. The first draw must use the small fallback
+  // before the full-resolution material reaches the renderer.
+  const surface = '**/third-party/environment/wood-color.webp'
+  let allowTexture
+  const gate = new Promise((resolve) => {
+    allowTexture = resolve
+  })
+  const loaded = page.waitForResponse(surface, { timeout: 90000 })
+  await page.route(surface, async (route) => {
+    await gate
+    await route.continue()
+  })
+  await page.goto(new URL('?mode=' + mode + '&team=ct', base).href, {
+    waitUntil: 'domcontentloaded',
+  })
   await ready()
+  allowTexture()
+  await (await loaded).finished()
+  await page.unroute(surface)
+  await page.waitForLoadState('networkidle')
   await tick(8)
   await tick(1, false)
+  const glError = await page.evaluate(() =>
+    document.getElementById('game').getContext('webgl2').getError(),
+  )
+  assert.equal(glError, 0, 'full-size surface upload failed')
   await capture(mode + '-start')
   await page.evaluate(async (mode) => {
     const classic = mode === 'match'
@@ -103,7 +125,9 @@ try {
   await tick(107)
   await menu()
   assert.deepEqual(errors, [])
-  console.log('PASS guest, 5 wins, clean rematch, menu, TDM draw, one reward per match, auto-return')
+  console.log(
+    'PASS guest, 5 wins, clean rematch, menu, TDM draw, one reward per match, auto-return',
+  )
 } finally {
   if (errors.length) console.error(errors)
   await browser.close()
