@@ -145,7 +145,7 @@ const knife: Balance = {
   reach: 2,
   pellets: 1,
   heat: 0,
-  inspect: 1.58,
+  inspect: 2.78,
 }
 const bases: Record<WeaponCategory, Balance> = {
   rifles: rifle,

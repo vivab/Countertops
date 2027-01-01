@@ -9,9 +9,9 @@ export function armoryIconUrl(id: string): string | undefined {
     UTILITY_DEFS.some((item) => item.id === id) ||
     id === 'objective'
   ) {
-    // Changed silhouettes use an updated cache key for 0.12.0.
+    // Changed silhouettes use an updated cache key for 0.12.1.
     // A long-lived mobile tab must not reuse the former imported silhouettes.
-    return import.meta.env.BASE_URL + 'armory-icons/' + id + '.webp?art=0120'
+    return import.meta.env.BASE_URL + 'armory-icons/' + id + '.webp?art=0121'
   }
   return undefined
 }

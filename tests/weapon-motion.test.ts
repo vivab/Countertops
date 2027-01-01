@@ -524,3 +524,81 @@ test('belt advances after each shot and shows only available links on a partial 
   count(4)
   assert.deepEqual(w.mag, { ammo: 4, reserve: 0 })
 })
+
+test('Desert Eagle fans the lower fingers, keeps the index steady and clears the pose on switching', () => {
+  const { w, view, update } = rig('usp')
+  const hand = view.pieces[1].r
+  const angles = () =>
+    ['digit01', 'digit12', 'digit22', 'digit32', 'thumb1'].map((name) =>
+      hand.getObjectByName(name)!.quaternion.clone(),
+    )
+  const compact = angles()
+  assert.ok(w.equipWeapon('deagle', 0))
+  update(30)
+  const ready = angles()
+  w.start('inspect', w.gun.inspect)
+  update(Math.round((0.45 * w.duration) / step))
+  const open = angles()
+  assert.ok(open[0].angleTo(ready[0]) < 1e-6)
+  for (const i of [1, 2, 3]) assert.ok(open[i].angleTo(ready[i]) > 0.6)
+  assert.ok(open[4].angleTo(ready[4]) > 0.1)
+  assert.ok(w.equipWeapon('usp', 0))
+  update(30)
+  angles().forEach((q, i) => assert.ok(q.angleTo(compact[i]) < 1e-6))
+})
+
+test('both knife inspections keep the wrists aligned and the fingertip on the flat', () => {
+  for (const id of ['knife-ct', 'knife-t']) {
+    const { w, view, update, cues } = rig(id)
+    const { l, r } = view.pieces[2]
+    const tip = l.getObjectByName('digit03')!
+    const hands = [l, r].map((h) => h.getObjectByName('handBasis')!)
+    const handToArm = (i: number) => {
+      // The left palm is mirrored. Read rotation independently of its scale.
+      const palm = hands[i]
+      return palm.parent!.quaternion.clone().multiply(palm.quaternion)
+        .invert().multiply(view.arms[i].quaternion)
+    }
+    const cuff = hands.map((_, i) => handToArm(i))
+    const previous = view.rig.quaternion.clone()
+    const trace: number[] = []
+    w.start('inspect', w.gun.inspect)
+    for (let frame = 0; frame < 180 && w.action; frame++) {
+      update(1)
+      view.rig.updateMatrixWorld(true)
+      assert.ok(previous.angleTo(view.rig.quaternion) < 0.1, id + ' jump')
+      previous.copy(view.rig.quaternion)
+      for (const [i, hand] of hands.entries()) {
+        const pose = handToArm(i)
+        assert.ok(pose.angleTo(cuff[i]) < 1e-6, id + ' wrist twist')
+        const armAxis = new T.Vector3(0, 1, 0).applyQuaternion(pose)
+        assert.ok(armAxis.z > Math.cos(Math.PI / 6), id + ' bent wrist')
+        const anchor = hand.getWorldPosition(new T.Vector3())
+        const sleeve = view.arms[i].getWorldPosition(new T.Vector3())
+        assert.ok(anchor.distanceTo(sleeve) < 1e-6, id + ' separated cuff')
+      }
+      if (w.progress > 0.49 && w.progress < 0.66) {
+        const p = view.rig.worldToLocal(tip.getWorldPosition(new T.Vector3()))
+        assert.ok(p.x > 0.8 && p.x < 1.2 && Math.abs(p.y) < 0.1, id)
+        trace.push(p.z)
+      }
+    }
+    assert.equal(w.action, '')
+    assert.ok(trace.length >= 24 && trace.at(-1)! - trace[0] > 5)
+    assert.deepEqual(cues, ['cloth', 'brush', 'cloth'])
+  }
+})
+
+test('interrupting the knife inspection starts a strike immediately and cancels future cues', () => {
+  const { w, view, update, cues } = rig('knife-ct')
+  w.start('inspect', w.gun.inspect)
+  update(48)
+  const before = view.rig.quaternion.clone()
+  assert.ok(w.fire())
+  update(1)
+  assert.equal(w.action, 'slash')
+  assert.ok(view.rig.quaternion.angleTo(before) < 0.1)
+  update(180)
+  assert.equal(w.action, '')
+  assert.deepEqual(cues, ['cloth'])
+})

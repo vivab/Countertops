@@ -7,6 +7,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { ak, usp, knife } from './weapons'
 import { batch, group } from './mesh'
 import { hand, sleeve, stockHand } from './hands'
+import { eagleHand } from './mitts'
 import { actor } from './actor'
 Object.assign(globalThis, {
   FileReader: class {
@@ -38,6 +39,8 @@ for (const model of [...scene.children]) {
     target.add(new T.Mesh(g.applyMatrix4(o.matrixWorld), o.material))
   })
 }
+eagleHand(group(scene, 'rightEagle'), false)
+eagleHand(group(scene, 'leftEagle'), true)
 stockHand(group(scene, 'stockHand'))
 sleeve(group(scene, 'sleeve'))
 actor(group(scene, 'ct'), true)

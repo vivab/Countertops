@@ -1,10 +1,23 @@
-# Countertops 0.12.0
+# Countertops 0.12.1
 
 [Открыть игру](https://vivab.github.io/Countertops/) · [Сразу на полигон с АК-47](https://vivab.github.io/Countertops/?mode=training&team=t)
 
 Браузерный тактический FPS с полигоном и оригинальной картой QASR PASS. В локальном матче 5×5 участвуют один игрок и девять ботов. Игра рассчитана на горизонтальный экран телефона и требует WebGL 2.
 
 [Парные пистолеты](https://vivab.github.io/Countertops/?mode=training&team=ct&weapon=dualies) · [Nova](https://vivab.github.io/Countertops/?mode=training&team=ct&weapon=nova) · [Обрез](https://vivab.github.io/Countertops/?mode=training&team=ct&weapon=sawedoff) · [P90](https://vivab.github.io/Countertops/?mode=training&team=ct&weapon=p90)
+
+## Версия 0.12.1
+
+[Осмотреть нож КТ](https://vivab.github.io/Countertops/?mode=training&team=ct&weapon=knife-ct) · [Нож Т](https://vivab.github.io/Countertops/?mode=training&team=t&weapon=knife-t) · [Desert Eagle](https://vivab.github.io/Countertops/?mode=training&team=ct&weapon=deagle)
+
+На полигоне нажмите значок глаза или клавишу **F**. За 2,78 секунды персонаж поднимает нож, проводит пальцем левой руки по плоской стороне клинка и возвращается в стойку. Удар или смена оружия прерывает осмотр.
+
+- Обе кисти ножа собираются из раскрытой позы. У каждого пальца своя цепочка костей. Большой палец обхватывает рукоять с противоположной стороны.
+- При осмотре и ударах предплечье движется вместе с кистью. Точка касания левого указательного пальца следует за клинком даже во время бега.
+- Для 25 моделей огнестрельного оружия настроены отдельные ракурсы и положения локтей. Пальцы опорной руки учитывают форму цевья, а у дробовиков правая кисть охватывает шейку ложи.
+- У Desert Eagle новая геометрия, рельефная рукоять и отдельная анимация осмотра с раскрытием пальцев.
+
+Проверки в `tests/hand-pose.test.ts` и `tests/weapon-motion.test.ts` используют геометрию рук и скелет из игровой сборки. Они проверяют сгибание пальцев, углы запястий, касание клинка и прерывание осмотра.
 
 ## Версия 0.12.0
 

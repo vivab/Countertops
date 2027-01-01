@@ -69,7 +69,7 @@ try {
           assert.ok(!data.hidden && data.width > 20 && data.height > 15, data.id)
           assert.ok(data.bottom <= data.nameTop + 1, data.id + ' icon covers item name')
           assert.ok(data.footBottom <= data.cardBottom + 1, data.id + ' card text clipped')
-          assert.match(data.url, /\.webp\?art=0100$/)
+          assert.match(data.url, /\.webp\?art=0121$/)
           covered.add(data.id)
         }
         if (group === 'rifles' || group === 'pistols') {

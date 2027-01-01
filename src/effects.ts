@@ -246,7 +246,9 @@ export function fireSound(
 
 export function sound(kind: string) {
   if (!audio) return
-  const length = kind === 'knife' ? 0.18 : 0.09
+  const brush = kind === 'brush'
+  const fabric = kind === 'cloth'
+  const length = brush ? 0.412 : fabric ? 0.283 : kind === 'knife' ? 0.18 : 0.09
   let b = buffers.get(kind)
   if (!b) {
     b = audio.createBuffer(
@@ -258,6 +260,16 @@ export function sound(kind: string) {
     const hz = kind === 'out' ? 5800 : kind === 'in' ? 3100 : 6700
     for (let i = 0; i < a.length; i++) {
       const t = i / audio.sampleRate
+      if (fabric || brush) {
+        // A soft pass of fabric and a much finer fingertip scrape.
+        // Taper both ends so the break between motions stays quiet.
+        const env = Math.sin((Math.PI * i) / a.length) ** 2
+        const grain = brush
+          ? 0.69 + 0.18 * Math.sin(t * 90) + 0.1 * Math.sin(t * 340)
+          : 1
+        a[i] = rand() * env * grain
+        continue
+      }
       a[i] = (rand() + Math.sin(t * hz) * 0.36) * Math.exp((-6 * t) / length)
     }
     buffers.set(kind, b)
@@ -265,8 +277,15 @@ export function sound(kind: string) {
   const source = audio.createBufferSource(),
     filter = audio.createBiquadFilter(),
     gain = audio.createGain()
-  filter.frequency.value = kind === 'knife' ? 900 : 6100
-  gain.gain.value = 0.29
+  if (brush) filter.type = 'bandpass'
+  filter.frequency.value = brush
+    ? 3270
+    : fabric
+      ? 1350
+      : kind === 'knife'
+        ? 900
+        : 6100
+  gain.gain.value = brush ? 0.087 : fabric ? 0.165 : 0.29
   source.buffer = b
   source.connect(filter).connect(gain).connect(audio.destination)
   source.start()

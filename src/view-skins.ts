@@ -1,3 +1,4 @@
+import { heavyPistol } from './heavy-pistol'
 import { rifleProp } from './rifles'
 import { marksman } from './marksman'
 import { compact } from './compact'
@@ -17,13 +18,6 @@ type SideArt = {
   nose: number
 }
 const pistols: Record<string, SideArt> = {
-  deagle: {
-    shell: 0x35373b,
-    metal: 0x6a7074,
-    trim: 0x292f32,
-    palm: 1.05,
-    nose: -24,
-  },
   p250: {
     shell: 0x313b44,
     metal: 0x576873,
@@ -100,17 +94,10 @@ function sidePalm(p: Palette, width: number, warm: boolean) {
 function handgun(id: string): HeldArtProp {
   const d = pistols[id],
     z = d.nose,
-    wheel = id === 'revolver',
-    heavy = id === 'deagle'
+    wheel = id === 'revolver'
   const palette: Palette = {
     shell: d.shell,
-    metal: heavy
-      ? 0x54575d
-      : wheel
-        ? 0x78838a
-        : id === 'dualies'
-          ? 0xaab3bd
-          : d.metal,
+    metal: wheel ? 0x78838a : id === 'dualies' ? 0xaab3bd : d.metal,
     trim: d.trim,
     dark: 0x181d22,
     lens: 0xb4e698,
@@ -121,12 +108,12 @@ function handgun(id: string): HeldArtProp {
   const rounds = wheel
     ? new Sculpt({ ...palette, shell: 0xc1984c, metal: 0x9a8f7a })
     : null
-  const w = heavy ? 2.03 : id === 'p250' ? 1.52 : 1.55
+  const w = id === 'p250' ? 1.52 : 1.55
   const stop = wheel ? -8.3 : z + (id === 'dualies' ? 5 : 1.3)
-  const rear = heavy ? 3.77 : id === 'p250' ? 2.97 : 3.34
+  const rear = id === 'p250' ? 2.97 : 3.34
   const pair = id === 'dualies'
   frame.swell(
-    heavy ? 'shell' : 'dark',
+    'dark',
     [
       [stop, w * 0.59, 0.37, -0.43],
       [stop + 0.71, w * 0.79, 0.79, -0.56],
@@ -142,7 +129,7 @@ function handgun(id: string): HeldArtProp {
   )
   frame.wire(
     'dark',
-    heavy ? 0.36 : 0.28,
+    0.28,
     [
       [0, -1.34, -7.41],
       [0, -3.52, -7.57],
@@ -224,114 +211,7 @@ function handgun(id: string): HeldArtProp {
       3.32,
     )
   } else {
-    if (heavy) {
-      // The forward wedge stays still, the short rear section travels.
-      frame.swell(
-        'metal',
-        [
-          [z, 1.44, 1.21, 1.18],
-          [z + 0.46, 1.87, 1.3, 1.19],
-          [-13, 1.93, 1.48, 1.37],
-          [-8.37, 2.01, 1.45, 1.37],
-          [-8.16, 1.95, 1.43, 1.36],
-        ],
-        0.73,
-        12,
-      )
-      frame.profile(
-        'shell',
-        [
-          [z + 0.32, 1.6],
-          [z + 1.34, 2.84],
-          [-8.25, 3],
-          [-8.25, 1.36],
-        ],
-        1.82,
-        0,
-        0.19,
-      )
-      frame.form(
-        'shell',
-        [
-          [z + 0.37, 0.78, 0.23, 2.69],
-          [z + 1.6, 0.93, 0.37, 2.77],
-          [-9.26, 0.99, 0.41, 2.83],
-          [-8.23, 0.76, 0.19, 2.74],
-        ],
-        0.47,
-      )
-      for (const sign of [-1, 1]) {
-        frame.profile(
-          'dark',
-          [
-            [z + 0.86, 1.25],
-            [z + 1.41, 1.49],
-            [-9.63, 1.64],
-            [-9.36, 1.37],
-          ],
-          0.08,
-          sign * 1.92,
-          0.027,
-        )
-        slide.profile(
-          'shell',
-          [
-            [0.76, 1.29],
-            [1.83, 2.41],
-            [3.77, 2.31],
-            [4.29, 1.48],
-            [3.99, 0.91],
-            [2.6, 0.73],
-          ],
-          0.44,
-          sign * 1.92,
-          0.13,
-        )
-        slide.tube('dark', [sign * 2.23, 1.51, 3.04], 0.62, 0.29, 'x', 18)
-        slide.tube('metal', [sign * 2.41, 1.51, 3.04], 0.39, 0.1, 'x', 18)
-      }
-      frame.profile(
-        'dark',
-        [
-          [2.71, 0.47],
-          [4.56, 0.35],
-          [5.25, 2.08],
-          [4.66, 2.43],
-          [3.52, 1.93],
-        ],
-        1.07,
-        0,
-        0.14,
-      )
-      slide.swell(
-        'metal',
-        [
-          [-8.08, 1.98, 1.39, 1.38],
-          [-7.74, w, 1.51, 1.38],
-          [-3.93, w, 1.54, 1.35],
-          [1.68, w, 1.6, 1.42],
-          [3.1, 1.82, 1.48, 1.42],
-          [rear, 1.35, 1.27, 1.28],
-        ],
-        0.53,
-        12,
-      )
-      for (const s of [-1, 1]) {
-        frame.profile(
-          'shell',
-          [
-            [-22.41, 0.4],
-            [-20.85, 1.15],
-            [-9.71, 1.29],
-            [-8.59, 0.49],
-          ],
-          0.064,
-          s * 1.89,
-          0.022,
-        )
-        frame.tube('metal', [1.88 * s, -0.69, -5.46], 0.49, 0.28, 'x')
-      }
-    } else if (pair) {
+    if (pair) {
       // An exposed brushed barrel sits between two tapered side rails.
       frame.turned('metal', 1.45, [
         [z - 0.54, 0.74],
@@ -408,18 +288,18 @@ function handgun(id: string): HeldArtProp {
           'dark',
           [s * (w + 0.025), 1.22, pos],
           [0.111, 2.06, 0.214],
-          heavy ? 0.33 : -0.19,
+          -0.19,
           0,
         )
         slide.block(
           'metal',
           [s * (w + 0.084), 1.23, pos - 0.096],
           [0.046, 2.05, 0.061],
-          heavy ? 0.33 : -0.19,
+          -0.19,
           0,
         )
       }
-      if (!heavy && !pair)
+      if (!pair)
         for (let i = 0; i < 5; i++) {
           slide.block(
             'dark',
@@ -429,7 +309,7 @@ function handgun(id: string): HeldArtProp {
             0.026,
           )
         }
-      const start = heavy ? -7.89 : z + 0.87
+      const start = z + 0.87
       slide.wire(
         'metal',
         0.048,
@@ -455,16 +335,9 @@ function handgun(id: string): HeldArtProp {
         0,
       )
   }
-  const frontY = heavy ? 3.4 : wheel ? 2.62 : 2.88
-  const frontSight = heavy ? frame : slide
-  frontSight.block(
-    'dark',
-    [0, frontY, z + 1.31],
-    [0.59, 0.88, 1.39],
-    -0.13,
-    0.071,
-  )
-  frontSight.tube(
+  const frontY = wheel ? 2.62 : 2.88
+  slide.block('dark', [0, frontY, z + 1.31], [0.59, 0.88, 1.39], -0.13, 0.071)
+  slide.tube(
     pair ? 'metal' : 'lens',
     [0, frontY + 0.11, z + 2.07],
     0.177,
@@ -576,28 +449,34 @@ function serviceBlade(id: 'knife-t' | 'knife-ct'): HeldArtProp {
   }
   const c = new Sculpt(p)
   // Rounded palm-sized display handle: smoothly changing cross-sections.
-  c.form(
+  c.swell(
     'dark',
     [
-      [-6.1, 1.45, 1.56, 0],
-      [-4.7, 1.74, 1.69, 0.03],
-      [-1.2, 1.59, 1.84, 0.07],
-      [2.5, 1.65, 1.9, 0.08],
-      [4.9, 1.8, 1.82, 0.03],
-      [6.05, 1.46, 1.53, 0],
+      [-6.1, 1.34, 1.4, 0],
+      [-5.37, 1.46, 1.48, 0],
+      [-4.8, 1.28, 1.38, 0],
+      [-2.2, 1.28, 1.37, 0],
+      [1, 1.3, 1.38, 0],
+      [4.3, 1.24, 1.27, 0],
+      [5.16, 1.42, 1.39, 0],
+      [5.9, 1.43, 1.42, 0],
     ],
-    0.28,
+    0.87,
+    20,
   )
-  for (let i = 0; i < 6; i++) {
-    const z = -3.9 + i * 1.47
-    c.form(
+  for (let i = 0; i < 8; i++) {
+    const z = -4.5 + i * 1.25,
+      r = i > 5 ? 1.32 : 1.36
+    c.swell(
       'trim',
       [
-        [z - 0.3, 1.63, 1.77, 0.03],
-        [z, 1.78, 1.86, 0.03],
-        [z + 0.27, 1.63, 1.76, 0.03],
+        [z - 0.29, r - 0.1, r, 0],
+        [z - 0.22, r, r + 0.046, 0],
+        [z + 0.22, r, r + 0.046, 0],
+        [z + 0.27, r - 0.08, r, 0],
       ],
-      0.27,
+      0.9,
+      16,
     )
   }
   c.form(
@@ -660,8 +539,8 @@ function serviceBlade(id: 'knife-t' | 'knife-ct'): HeldArtProp {
     )
   }
   for (const s of [-1, 1]) {
-    c.tube('metal', [s * 1.83, 0.11, 4.66], 0.36, 0.18, 'x')
-    c.tube('dark', [s * 1.95, 0.11, 4.66], 0.19, 0.06, 'x')
+    c.tube('metal', [s * 1.34, 0.11, 4.66], 0.36, 0.18, 'x')
+    c.tube('dark', [s * 1.46, 0.11, 4.66], 0.19, 0.06, 'x')
     c.profile(
       'shell',
       [
@@ -732,6 +611,7 @@ function buildProp(id: string): HeldArtProp | null {
   if (['awp', 'scout', 'g3sg1'].includes(id)) return marksman(id)
   if (['p90', 'mp5', 'mp7', 'mac10', 'ump45'].includes(id)) return compact(id)
   if (['nova', 'spas', 'xm1014', 'sawedoff'].includes(id)) return shotgun(id)
+  if (id === 'deagle') return heavyPistol()
   if (pistols[id]) {
     const prop = handgun(id)
     if (id === 'dualies') {

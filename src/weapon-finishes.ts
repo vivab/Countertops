@@ -55,7 +55,7 @@ async function load() {
     return t
   }
   await Promise.all([
-    fetch(root + 'gear-ao.json?v=0120')
+    fetch(root + 'gear-ao.json?v=0121')
       .then(async (response) => {
         if (response.ok) lighting = await response.json()
       })

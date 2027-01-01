@@ -256,6 +256,48 @@ export class Sculpt {
           : [0, 0, 0],
     )
   }
+  // Longitudinal prism. Trace one half of the transverse silhouette from
+  // top to bottom and mirror it. Each facet retains its own flat normal.
+  ridge(
+    c: Paint,
+    from: number,
+    to: number,
+    half: [number, number][],
+    bevel = 0.045,
+  ) {
+    const side = half.map(([x, y]) => new T.Vector2(x, y))
+    const opposite = side.map(({ x, y }) => new T.Vector2(-x, y)).reverse()
+    const g = new T.ExtrudeGeometry(new T.Shape([...side, ...opposite]), {
+      depth: to - from - 2 * bevel,
+      bevelSize: bevel,
+      bevelThickness: bevel,
+      bevelSegments: 1,
+    })
+    this.add(g, c, [0, 0, from + bevel])
+  }
+  // Shallow relief on both sides of a flat grip. Join the four faces at
+  // a raised tip, leaving the hidden base open against the panel.
+  checkering(c: Paint, x: number, marks: [number, number][], radius: number) {
+    const xyz: number[] = []
+    for (const [z, y] of marks) {
+      for (const s of [-1, 1]) {
+        const a = x * s
+        const rise = radius * s
+        const rim = [
+          [y + rise, z],
+          [y, z + radius],
+          [y - rise, z],
+          [y, z - radius],
+        ]
+        for (let i = 0; i < 4; i++) {
+          xyz.push(a, ...rim[i], a, ...rim[(i + 1) % 4], a + s * 0.033, y, z)
+        }
+      }
+    }
+    const g = new T.BufferGeometry()
+    g.setAttribute('position', new T.Float32BufferAttribute(xyz, 3))
+    this.add(g, c)
+  }
   // Hard-surface side silhouettes. Points are (z, y) in the shared wrist rig.
   profile(
     c: Paint,

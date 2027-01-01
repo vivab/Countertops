@@ -29,8 +29,8 @@ test('large original decorative props retain a farther whole-rig camera framing'
 })
 
 
-test('all first-person glove fingertips retain continuous skinned fabric', () => {
-  for (const id of [0, 1, 2]) for (const left of [false, true]) {
+test('world model gloves retain continuous skinned fabric', () => {
+  for (const id of [0, 1]) for (const left of [false, true]) {
     const root = new T.Group()
     root.name = (left ? 'left' : 'right') + id
     hand(root, left, id)

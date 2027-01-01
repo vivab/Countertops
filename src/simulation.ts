@@ -147,6 +147,13 @@ export class Arsenal {
       ? clamp(this.since - this.cycleDuration, 0, dt)
       : dt
     if (this.duration - this.elapsed < 1e-8) this.elapsed = this.duration
+    if (this.action === 'inspect' && this.gun.mode === 'melee') {
+      // Only emit sounds on crossing the movement cues. A cancelled
+      // inspection leaves no pending timeout or delayed audio.
+      if (prev < 0.07 && this.progress >= 0.07) cue('cloth')
+      if (prev < 0.487 && this.progress >= 0.487) cue('brush')
+      if (prev < 0.735 && this.progress >= 0.735) cue('cloth')
+    }
     if (this.adjustingSilencer && prev < 0.5 && this.progress >= 0.5) {
       // The physical hand-off commits the change. Switching weapons before
       // contact cancels it, switching after contact keeps the new state.

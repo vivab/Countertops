@@ -1,3 +1,4 @@
+import { palmFits } from './grip-contacts'
 // Centimetres in weapon space, muzzle on -Z. Wrist centres are shared by both rigs.
 export const grips = [
   {
@@ -15,8 +16,8 @@ export const grips = [
   {
     left: [0, 0, 0],
     right: [0, 0, 0],
-    support: [0, 0, 4],
-    trigger: [2.5, 0.4, 3.2],
+    support: [0, 0, 0],
+    trigger: [0, 0, 0],
   },
 ]
 
@@ -66,7 +67,7 @@ function framing(frame: Offset, mode: 'long' | 'side' | 'blade' = 'long'): ViewG
 const long = (z: number) => framing([-1.2, 1.6, z])
 const side = (z: number) => framing([-0.45, 1.1, z], 'side')
 const blade = () => framing([0, 0.6, -1.2], 'blade')
-export const originalGripFits: Readonly<Record<string, ViewGripFit>> = Object.freeze({
+const profiles: Record<string, ViewGripFit> = {
   ak47: framing([0, 0, 0]),
   usp: side(-1.5),
   'knife-ct': blade(),
@@ -94,4 +95,14 @@ export const originalGripFits: Readonly<Record<string, ViewGripFit>> = Object.fr
   p90: framing([-3, 2.05, -9.5]),
   mac10: long(-2.8),
   ump45: long(-3.2),
-})
+}
+for (const [id, [width, rake, depth, , curl]] of Object.entries(palmFits)) {
+  const profile = profiles[id]
+  profile.rightTilt = [rake, 0, profile.rightTilt[2]]
+  profile.rightScale = [width, 1, depth]
+  profile.fingerCurl = curl
+  if (['usp', 'deagle', 'p250', 'revolver'].includes(id))
+    profile.leftScale = [width, 1, depth]
+}
+export const originalGripFits: Readonly<Record<string, ViewGripFit>> =
+  Object.freeze(profiles)

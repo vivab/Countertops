@@ -1,3 +1,4 @@
+import { Mitt, openHand } from './mitts'
 import * as T from 'three'
 import {
   group,
@@ -73,7 +74,7 @@ function finger(p: Obj, name: string, r: number, path: number[][]) {
   ] as const)
     g.setAttribute(key, new T.Float32BufferAttribute(data, size))
   g.setAttribute('skinIndex', new T.Uint16BufferAttribute(si, 4))
-  const cut = (n - (p.name === 'left2' ? 10 : 7)) * 12 * 6
+  const cut = (n - 7) * 12 * 6
   g.setIndex(idx)
   g.computeVertexNormals()
   // Split on one complete ring so the glove fabric and textured tip share joint weights.
@@ -111,131 +112,6 @@ function guard(p: Obj, x: number, y: number, z: number, roll = 0) {
   for (const dz of [-0.57, 0, 0.57])
     box(piece, leather, 0, 0.42, dz, 1.31, 0.14, 0.23, 0.06)
 }
-function knifeHands(p: Obj, left: boolean) {
-  const palm = group(p, 'palm')
-  if (left) {
-    // A relaxed, open counterbalancing hand, thumb on the radial side.
-    along(palm, leather, 0, [
-      [-5, 3.8, 1.32],
-      [-3, 4.27, 1.83],
-      [0, 4.1, 2.13],
-      [3, 3.55, 2.25],
-      [5, 3.11, 2.14],
-    ])
-    for (let i = 0; i < 4; i++) {
-      const x = 3.09 - i * 2.03
-      const len = [7.4, 8.2, 7.6, 6.1][i]
-      const s = x * 0.31
-      finger(p, 'digit' + i, 1.03 - i * 0.06, [
-        [x, -0.12, -4],
-        [x + s * 0.52, 0.07 - i * 0.25, -4 - len * 0.42],
-        [x + s, -1.05 - i * 1.06, -4 - len * 0.72 + i * 0.21],
-        [x + s * 0.92, -2.95 - i * 1.08, -4 - len * 0.79 + i * 0.94],
-      ])
-      guard(palm, x * 0.93, 1.41, -3.6, -x * 0.07)
-      line(
-        palm,
-        rubber,
-        0.07,
-        [x, 1.53, -3.4],
-        [x * 0.86, 2.16, 0],
-        [x * 0.74, 2.02, 3.3],
-      )
-    }
-    finger(p, 'thumb', 1.33, [
-      [2.1, -0.65, 2.4],
-      [4.28, -1.4, 0.1],
-      [6.18, -1.95, -2.39],
-      [6.05, -2.32, -5.18],
-    ])
-    box(palm, rubber, 0, 2.02, 0.58, 5.48, 0.46, 3.45, 0.21)
-    for (let i = -1; i <= 1; i++)
-      box(palm, cloth, i * 1.35, 2.27, 0.58, 0.94, 0.18, 2.6, 0.08).rotation.y =
-        -0.2
-  } else {
-    // Reinforced metacarpal panel on the back of the knife glove.
-    along(palm, leather, 0, [
-      [-4.3, 0.54, 1.44, 4.24],
-      [-3.4, 0.85, 2.25, 4.33],
-      [-0.2, 1.04, 2.72, 4.39],
-      [2.5, 1.02, 2.48, 4.15],
-      [4.3, 0.64, 1.48, 3.55],
-    ])
-    for (const s of [-1, 1])
-      line(
-        palm,
-        rubber,
-        0.066,
-        [4.96, s * 1.41, -3.3],
-        [5.29, s * 1.89, -0.42],
-        [4.99, s * 1.84, 2.39],
-        [4.05, s * 1.21, 4.16],
-      )
-    // Thumb toward guard, little finger at pommel. Handle passes through the fist on Z.
-    along(palm, leather, 0, [
-      [-4.8, 1.25, 2.03, 3.03, -0.31],
-      [-3, 1.69, 2.86, 3.3, -0.08],
-      [1, 1.89, 3.16, 3.33, 0.15],
-      [3.6, 2.2, 3.09, 2.73, 0.54],
-      [5.3, 2.74, 2.38, 1.57, 1.3],
-      [6.45, 2.42, 1.9, 0.55, 1.48],
-    ])
-    for (let i = 0; i < 4; i++) {
-      const z = -3.52 + i * 2.11
-      finger(p, 'digit' + i, 1.22 - 0.048 * i, [
-        [2.73, -1.22, z],
-        [1.35, -2.91, z],
-        [-1.95, -2.39, z + 0.09],
-        [-2.59, 1.22 - i * 0.12, z + 0.31],
-      ])
-      for (let j = 0; j < 3; j++) {
-        const patch = box(
-          palm,
-          rubber,
-          -2.61,
-          -1.34 + 0.42 * j,
-          z,
-          0.51,
-          0.32,
-          1.48 - i * 0.08,
-          0.14,
-        )
-        patch.rotation.z = 0.13
-      }
-      guard(palm, 4.37, -1.4, z, -1.92)
-    }
-    along(palm, leather, 2.02, [
-      [-3.61, 0.64, 0.73, 1.38],
-      [-2.08, 1.87, 1.17, 1.45],
-      [0.83, 2.59, 1.5, 1.21],
-      [3, 2.14, 1.39, 1.63],
-      [4.43, 1.12, 0.96, 2.17, 0.76],
-    ])
-    finger(p, 'thumb', 1.34, [
-      [2.34, 1.93, 2.6],
-      [0.26, 2.98, 1.04],
-      [-1.86, 2.39, -1.1],
-      [-2.58, 1.02, -4.41],
-    ])
-    line(
-      palm,
-      rubber,
-      0.089,
-      [1.34, 2.7, 2.24],
-      [-0.44, 3.54, 0.46],
-      [-2.29, 3.01, -1.19],
-      [-3.29, 1.4, -3.81],
-    )
-    line(
-      palm,
-      rubber,
-      0.085,
-      [3.55, 2.76, -3],
-      [3.67, 2.92, 1],
-      [2.04, 1.94, 4],
-    )
-  }
-}
 function pistolSupport(p: Obj) {
   const palm = group(p, 'palm')
   along(palm, leather, -1, [
@@ -270,7 +146,7 @@ function pistolSupport(p: Obj) {
   ])
 }
 export function hand(p: Obj, left: boolean, id: number) {
-  if (id === 2) return knifeHands(p, left)
+  if (id === 2) return openHand(p, left)
   if (left && id === 1) return pistolSupport(p)
   const support = left
   const base = group(p, 'palm')
@@ -637,26 +513,42 @@ export function stockHand(p: Obj) {
     [2.35, 1.92, 1.12, 1.79],
     [3.83, 1.17, 0.77, 2.24],
   ])
-  finger(p, 'thumb', 1.09, [
-    [2.68, 1.51, 2.74],
-    [0.36, 2.32, 1.47],
-    [-1.95, 2.03, -0.57],
-    [-2.25, 1.39, -3.04],
-  ])
-  finger(p, 'digit0', 0.95, [
-    [2.94, 0.2, -1.96],
-    [2.25, -0.36, -5.52],
-    [0.63, -0.52, -7.39],
-    [-0.81, -0.43, -7.02],
-  ])
+  const digits = new Mitt(p)
+  digits.finger(
+    4,
+    1.09,
+    [0.2, 0.3, -1],
+    [
+      [2.68, 1.51, 2.74],
+      [0.36, 2.32, 1.47],
+      [-1.95, 2.03, -0.57],
+      [-2.25, 1.39, -3.04],
+    ],
+  )
+  digits.finger(
+    0,
+    0.95,
+    [0, -1, 0],
+    [
+      [2.94, 0.2, -1.96],
+      [2.25, -0.36, -5.52],
+      [0.63, -0.52, -7.39],
+      [-0.81, -0.43, -7.02],
+    ],
+  )
   for (let i = 1; i < 4; i++) {
     const z = (i - 2) * 1.99 - 0.28
-    finger(p, 'digit' + i, 1.1 - 0.05 * i, [
-      [3.27, -1.21, z],
-      [1.68, -2.62, z - 0.14],
-      [-0.98, -2.51, z - 0.24],
-      [-2.29, -0.61, z - 0.17],
-    ])
+    digits.finger(
+      i,
+      1.1 - 0.05 * i,
+      [0, 0, 1],
+      [
+        [3.27, -1.21, z],
+        [1.68, -2.62, z - 0.14],
+        [-0.98, -2.51, z - 0.24],
+        [-2.29, -0.61, z - 0.17],
+      ],
+    )
     guard(palm, 4.29, -0.98, z, -1.95)
   }
   for (const z of [-1.44, 0.68, 2.62]) {
@@ -669,4 +561,5 @@ export function stockHand(p: Obj) {
       [4.92, -0.42, z + 0.23],
     )
   }
+  digits.finish()
 }

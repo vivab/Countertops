@@ -53,7 +53,7 @@ test('contextual reload/inspect chooses the correct action and preserves ammunit
     assert.equal(canReload(w), false)
     requestWeaponAction(w)
     assert.equal(w.action, 'inspect')
-    assert.equal(w.duration, [2.5, 1.95, 1.58][slot])
+    assert.equal(w.duration, [2.5, 1.95, 2.78][slot])
     w.tick(w.duration, () => {})
     assert.equal(w.action, '')
     assert.deepEqual(w.mag, before)

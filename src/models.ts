@@ -1,3 +1,6 @@
+import { palmFits } from './grip-contacts'
+import { HandPose } from './hand-pose'
+import { readyPose, viewElbow } from './view-framing'
 import { pairedPart, posePair, punch, slideTravel } from './paired-motion'
 import { prepareWeaponArt } from './weapon-finishes'
 import { pose } from './motion'
@@ -222,8 +225,10 @@ function propMicro() {
   return { normal: make(normal), rough: make(rough) }
 }
 export async function kit() {
-  const [{scene: root}] = await Promise.all([
-    new GLTFLoader().loadAsync(import.meta.env.BASE_URL + 'kit.glb?v=avatar12'),
+  const [{ scene: root }] = await Promise.all([
+    new GLTFLoader().loadAsync(
+      import.meta.env.BASE_URL + 'kit.glb?v=avatar121',
+    ),
     prepareWeaponArt(),
   ])
   const metal = finish('dark'),
@@ -468,7 +473,9 @@ export class View {
   rig = new T.Group()
   pieces
   arms
+  private bladeHands: HandPose[]
   private stockHand: T.Object3D
+  private supportHand: HandPose
   private propId = ''
   private equippedArtKey = ''
   private holdingObjective = false
@@ -535,6 +542,7 @@ export class View {
   private up = new V()
   private right = new V()
   private forward = new V()
+  private cuffRotation = new T.Quaternion()
   private armMatrix = new T.Matrix4()
   private handRight = new V()
   private lastVisual = ''
@@ -562,8 +570,10 @@ export class View {
     this.rig.scale.setScalar(0.01)
     this.pieces = [0, 1, 2].map((i) => {
       const gun = make('gun' + i),
-        l = make('left' + i),
-        r = make('right' + i)
+        l = make(i === 1 ? 'leftEagle' : 'left2'),
+        r = make(i === 2 ? 'right2' : 'rightEagle')
+      l.name = 'left' + i
+      r.name = 'right' + i
       this.rig.add(gun, l, r)
       const mag = gun.getObjectByName('mag'),
         fresh = mag?.clone()
@@ -580,7 +590,13 @@ export class View {
         trigger: gun.getObjectByName('trigger'),
       }
     })
+    this.bladeHands = [
+      new HandPose(this.pieces[2].l),
+      new HandPose(this.pieces[2].r),
+    ]
+    this.bladeHands[1].knifeSocket()
     this.stockHand = make('stockHand')
+    this.supportHand = new HandPose(this.pieces[0].l)
     this.rig.add(this.stockHand)
     this.arms = [make('sleeve'), make('sleeve')]
     const materials = new Map<T.Material, T.Material>()
@@ -597,6 +613,9 @@ export class View {
             o.material.map = skinDetail
             o.material.roughness = 0.87
             o.material.normalScale.setScalar(0.08)
+          } else if (o.material.name === 'nail') {
+            o.material.map = skinDetail
+            o.material.normalScale.setScalar(0.03)
           } else if (o.material.name === 'leather') {
             o.material.map = leatherDetail
             o.material.roughness = 0.77
@@ -759,6 +778,7 @@ export class View {
       dual = id === 'dualies',
       mirrored = dual || objective
     const fit = carried ? undefined : originalGripFits[id]
+    const eagle = id === 'deagle'
     for (const [j, g] of this.pieces.entries()) {
       g.gun.visible = j === i && !variant
       g.l.visible = j === i && !mirrored
@@ -827,8 +847,10 @@ export class View {
     this.runBlend +=
       (clamp((p.speed / w.gun.speed - 0.74) * 4) - this.runBlend) * ease
     this.landingBlend += (p.land - this.landingBlend) * (1 - Math.exp(-19 * dt))
-    const bob = this.walkBlend,
-      run = this.runBlend
+    const focus =
+      blade && a === 'inspect' ? wave(t, 0, 0.19) - wave(t, 0.81, 1) : 0
+    const bob = this.walkBlend * (1 - 0.7 * focus),
+      run = this.runBlend * (1 - 0.91 * focus)
     // Superimpose the short tail of the preceding shot. Rapid fire must
     // never snap the prop to zero displacement on the next trigger tick.
     const single = !carried && !blade && !dual
@@ -859,7 +881,7 @@ export class View {
       : carried
         ? [13, -11.5, -35, 0.12, -0.16, -0.05]
         : dual
-          ? [0, -6.8, -35.7, 0, 0, 0]
+          ? readyPose(id)!
           : pose(w)
     const framing = fit?.framing ?? [0, 0, 0]
     // Leave room for both hands and the displaced decorative magazine in a
@@ -905,7 +927,7 @@ export class View {
       )
       .multiplyScalar(0.01)
     this.rig.rotation.set(
-      rx + k * lift - run * (blade ? 0.31 : ak ? 0.16 : 0.09) + this.lagY,
+      rx + k * lift - run * (blade ? 0.156 : ak ? 0.12 : 0.09) + this.lagY,
       ry + run * (blade ? 0.22 : ak ? 0.19 : 0.06) + 0.16 * handle,
       rz + pace * 0.046 * bob * stride + (ak ? 0 : 0.004) * k - 0.23 * handle,
       'YXZ',
@@ -1089,26 +1111,41 @@ export class View {
       l.position.set(-15, -8.2, 2.1)
       l.rotation.set(0.28, -0.48, 0.18)
     } else if (blade) {
-      // Keep the off hand in camera space. It retreats independently on contact.
+      // Start the free hand a beat after the right. During the pass the
+      // index pad follows a point on the flat, even while the player runs.
+      const withdraw =
+        a === 'slash' ? wave(t, 0, 0.225) - wave(t, 0.76, 0.98) : 0
+      const trace =
+        a === 'inspect' ? wave(t, 0.28, 0.49) - wave(t, 0.663, 0.793) : 0
+      const slide = a === 'inspect' ? wave(t, 0.468, 0.65) : 0
+      const free = this.bladeHands[0]
+      free.relax(time, slash, trace)
       l.position.copy(
         toRig(
           new V(
-            -17.35 - stride * bob - 5 * slash,
-            -10.1 + breath - 2 * run - 4 * slash - 7 * draw,
-            -30 + slash * 6 + check * 4,
+            -19.96 - stride * bob - 6 * withdraw - check * 1.5,
+            -12.18 + breath - 2 * run - 11 * withdraw - 7 * draw - check * 3,
+            -26.35 + withdraw * 3,
           ),
         ),
       )
       l.quaternion
         .setFromEuler(
           new T.Euler(
-            0.49 + check * 0.24,
-            -0.64 + stride * 0.05 * bob,
-            0.075 + 0.36 * slash,
+            0.27 + trace * 0.46,
+            -0.64 + stride * 0.05 * bob + trace * 0.21,
+            0.46 + 0.26 * slash + trace * 0.15,
             'YXZ',
           ),
         )
         .premultiply(inverse)
+      if (trace > 0) {
+        const point = new V(1.02, 0, -20.71 + slide * 5.84)
+        l.position.lerp(
+          point.sub(free.indexTip().applyQuaternion(l.quaternion)),
+          trace,
+        )
+      }
     } else if (dual) {
       // Each mirrored palm stays with its own screen prop.
     } else if (sil && w.adjustingSilencer) {
@@ -1244,11 +1281,7 @@ export class View {
       l.rotation.z += arriving * 0.17
     }
     const holdLever = lever ? (cycling ? handle : rack) : 0
-    if (i === 0) {
-      // Curl over the small lever, open back up around the wider fore-end.
-      const thumb = l.getObjectByName('thumb1')!
-      thumb.rotation.set(-0.49 * holdLever, -0.43 * holdLever, 0)
-    }
+    if (ak) this.supportHand.support(id, Math.sin(grip * Math.PI), holdLever)
     if (bolt && holdLever) {
       // The glove leaves the fore-end on an outside arc and follows the
       // lever in both rotation and translation, including on an empty reload.
@@ -1268,13 +1301,20 @@ export class View {
       l.position.lerp(this.previousLeftPosition, 1 - settle)
       l.quaternion.slerp(this.previousLeftRotation, 1 - settle)
     }
+    if (blade) {
+      this.bladeHands[1].gripKnife(1 - 0.12 * draw)
+    }
     for (const [j, h] of [l, r].entries()) {
       const handAnchor =
-        j === 0 && !mirrored
-          ? anchors.support
-          : stockGrip
-            ? [4.1, -0.96, 5.51]
-            : anchors.trigger
+        ak && !j
+          ? this.supportHand.palm.position.toArray()
+          : blade && j
+            ? this.bladeHands[1].palm.position.toArray()
+            : j === 0 && !mirrored
+              ? anchors.support
+              : stockGrip
+                ? [4.1, -0.96, 5.51]
+                : anchors.trigger
       const wrist = new V()
         .fromArray(handAnchor)
         .multiply(h.scale)
@@ -1282,7 +1322,28 @@ export class View {
         .add(h.position)
       const arm = this.arms[j]
       arm.position.copy(wrist)
-      const end = new V(...viewElbows[mirrored && !j ? 2 : i][j])
+      if (blade) {
+        // Keep the cuff fixed to the hand, including its roll. A moving
+        // elbow follows the metacarpal axis instead of forcing the palm
+        // to double back towards a stationary point under the camera.
+        const yaw = j ? 0.46 : -0.076
+        this.up.set(Math.sin(yaw), 0, Math.cos(yaw))
+        this.right.set(Math.cos(yaw), 0, -Math.sin(yaw))
+        this.forward.crossVectors(this.right, this.up)
+        arm.quaternion
+          .copy(h.quaternion)
+          .multiply(this.bladeHands[j].palm.quaternion)
+          .multiply(
+            this.cuffRotation.setFromRotationMatrix(
+              this.armMatrix.makeBasis(this.right, this.up, this.forward),
+            ),
+          )
+        arm.scale.set(1, 1, 1)
+        continue
+      }
+      const end = new V(
+        ...(viewElbow(id, j === 0) ?? viewElbows[mirrored && !j ? 2 : i][j]),
+      )
       if (j === 0 && sil && w.adjustingSilencer)
         end.x -= 24 * (wave(t, 0, 0.21) - wave(t, 0.8, 1))
       const elbow = toRig(end)
@@ -1314,9 +1375,10 @@ export class View {
       arm.quaternion.setFromRotationMatrix(
         this.armMatrix.makeBasis(this.right, this.up, this.forward),
       )
+      if (ak && !j) continue
       for (let f = 0; f < 4; f++) {
         const joint = h.getObjectByName('digit' + f + '1')!
-        joint.rotation.z = j === 0 ? (0.32 + f * 0.065) * holdLever : 0
+        joint.rotation.z = 0
         joint.rotation.y =
           j === 0 && !dual
             ? -0.44 * Math.sin(grip * Math.PI)
@@ -1324,11 +1386,29 @@ export class View {
               ? (dual ? punch(j === 0 ? w.sinceLeft : w.sinceRight) : impulse) *
                 0.28
               : (fit?.fingerCurl ?? 0)
-        joint.rotation.x =
-          blade && !j
-            ? -0.24 * slash + 0.065 * Math.sin(time * 2.1 + f * 0.7)
-            : 0
+        joint.rotation.x = 0
+        h.getObjectByName('digit' + f + '2')!.rotation.y = 0
       }
+      if (j || mirrored)
+        h.getObjectByName('thumb1')!.rotation.x = palmFits[id]?.[3] ?? 0
+    }
+    if (eagle) {
+      // Uncurl only after the support hand has left. The web and index
+      // retain the prop while the other fingers fan out for the side view.
+      const show =
+        a === 'inspect' ? wave(t, 0.215, 0.39) - wave(t, 0.55, 0.72) : 0
+      for (let f = 1; f <= 3; f++) {
+        const prefix = 'digit' + f
+        const reach = show * (1.08 - 0.078 * f)
+        r.getObjectByName(prefix + '1')!.rotation.set(
+          (1.68 - f) * 0.077 * show,
+          -0.923 * reach,
+          0,
+        )
+        r.getObjectByName(prefix + '2')!.rotation.y = -1.107 * reach
+      }
+      r.getObjectByName('thumb1')!.rotation.x = show * 0.181
+      r.getObjectByName('digit01')!.rotation.y = impulse * 0.165
     }
     this.muzzle(w, this.flash.position)
     this.flare.position.copy(this.flash.position)

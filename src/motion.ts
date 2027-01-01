@@ -1,3 +1,4 @@
+import { readyPose } from './view-framing'
 import { Arsenal, clamp } from './simulation'
 
 // Absolute grip position in centimetres, then pitch, yaw and roll in radians.
@@ -21,12 +22,7 @@ const inspect: Key[][] = [
     [0.63, 3, -7, -37, 0.21, 0.56, 0.58],
     [0.82, 7, -10, -39, 0.09, 0.19, 0.31],
   ],
-  [
-    [0.23, 11, -7, -39, 0.78, 0.36, 2.66],
-    [0.42, 8, -6, -38, 0.41, 1.12, 2.97],
-    [0.68, 10, -5, -40, 0.24, 1.16, 5.63],
-    [0.86, 15, -9, -41, 0.55, 0.72, 3.8],
-  ],
+
 ]
 const draw: Key[][] = [
   [
@@ -79,8 +75,8 @@ const drawById: Record<string, Key[]> = {
     [0.78, 14, -5.8, -37, 0.056, -0.03, -0.12],
   ],
   'knife-t': [
-    [0, 8, -23, -21, -0.32, 2.01, 1.27],
-    [0.42, 14, -12, -32, 0.51, 1.48, 1.84],
+    [0, 8, -23, -21, -0.32, 2.01, 3.43],
+    [0.42, 14, -12, -32, 0.51, 1.48, 3.12],
     [0.72, 20, -11, -38, 0.41, 0.89, 2.79],
   ],
 }
@@ -90,22 +86,24 @@ const silencerCheck: Key[] = [
   [0.61, 10.6, -6.1, -39.5, 0.16, 0.8, -0.15],
   [0.79, 10, -6.3, -38, 0.21, 0.43, -0.23],
 ]
+// Two opposing sweeps and a longer thrust. Keep the elbow below the
+// blade, including the follow-through, with the same grip as inspection.
 const strikes: Key[][] = [
   [
-    [0.17, 25, -10, -34, 0.4, 0.45, 2.46],
-    [0.46, -5, -9, -53, 0.02, 1.12, 1.66],
-    [0.66, -10, -14, -44, -0.3, 1.54, 1.76],
+    [0.17, 24, -10, -34, .48, .92, 2.77],
+    [0.46, 2, -6, -48, .09, 1.56, 2.93],
+    [0.66, -6, -12, -43, -.14, 1.87, 3.35],
   ],
   [
-    [0.22, 0, -15, -35, -0.3, 1.77, 4.33],
-    [0.48, 12, -7, -54, 0.26, 0.41, 4.68],
-    [0.71, 28, -9, -41, 0.54, -0.22, 4.07],
+    [0.22, 3, -13, -35, -.15, 1.86, 3.5],
+    [0.48, 12, -7, -54, .26, 1.1, 3.75],
+    [0.71, 26, -9, -41, .54, .74, 3.27],
   ],
   [
-    [0.24, 21, -10, -26, 0.21, 0.31, 3.27],
-    [0.45, 4, -4, -64, 0.04, 0.07, 3.4],
-    [0.56, 3, -4, -66, 0.01, 0.05, 3.33],
-    [0.76, 13, -13, -42, -0.19, 0.47, 2.96],
+    [0.24, 21, -10, -27, .21, .8, 2.91],
+    [0.45, 5, -5, -58, .23, .56, 3.83],
+    [0.56, 4, -5, -61, .22, .47, 3.86],
+    [0.76, 13, -13, -42, -.085, .82, 3.24],
   ],
 ]
 const reload: Key[][] = [
@@ -222,6 +220,23 @@ const turn = (start: Key[], focus: Key, exit: Key): Key[] => [
   focus,
   exit,
 ]
+// Lift from the elbow and show the flat to the free hand. The small
+// changes of roll catch the light without turning the wrist inside out.
+// Both blades share contact times, with slightly different recovery arcs.
+function bladeCheck(olive:boolean):Key[]{
+  return [
+    [.054, 18.41, -13.9, -34.34, .21, .99, 2.44],
+    [.192, 13.42, -7.5, -31.4, .675, 1.14, 2.54],
+    [.292, 12.57, -6.21, -31.08, .703, 1.18, 2.63],
+    [.411, 11.63, -5.84, -30.72, .546, 1.247, 2.84],
+    [.49, 11.31, -5.67, -29.8, .406, 1.305, 2.96],
+    [.635, olive ? 10.06 : 10.76, -4.98, -29.12, .355, 1.38, 3.09],
+    [.703, 10.81, -5.41, -29.24, .38, 1.31, 3.02],
+    [.811, olive ? 12.49 : 13.63, -7.15, -31, olive ? .504 : .565, 1.07, 2.64],
+    [.881, 15.1, -9.45, -32.4, .48, .98, 2.4],
+    [.958, 18.3, -13.1, -33.2, .238, .93, 2.47],
+  ]
+}
 const inspectionById: Record<string, Key[]> = {
   m16: turn(
     [inspect[0][0], [0.415, 11, -7, -39, 0.04, 1.39, -0.07]],
@@ -268,21 +283,20 @@ const inspectionById: Record<string, Key[]> = {
     [0.61, 5, -8.5, -43, -0.05, 0.8, 0.49],
     [0.86, 15, -10, -37, 0.13, 0.27, 0.19],
   ),
-  deagle: turn(
-    [inspect[1][0], [0.41, 5, -5, -30, 0.36, 1.16, -0.4]],
-    [0.62, 4, -5, -35, 0.51, 0.88, 0.26],
-    [0.76, 3, -8, -34, 0.42, 0.69, 0.84],
-  ),
+  deagle: [
+    [0.18, 12, -6.4, -35.5, 0.45, 0.56, -0.21],
+    [0.398, 26.65, -4.18, -41, 0.34, 1.14, -0.205],
+    [0.535, 26.25, -3.88, -41.7, 0.31, 1.16, -0.16],
+    [0.718, 9.7, -2.7, -36, 0.53, 0.82, 0.54],
+    [0.845, 10.1, -7, -36, 0.27, 0.24, 0.26],
+  ],
   p250: turn(
     inspect[1],
     [0.56, 1, -5, -31, 0.12, 0.52, -0.33],
     [0.78, 6, -7, -36, 0.28, 0.08, 0.51],
   ),
-  'knife-t': turn(
-    inspect[2],
-    [0.58, 6, -7, -36, 0.73, 0.77, 4.12],
-    [0.8, 12, -10, -38, 0.29, 1.45, 4.77],
-  ),
+  'knife-t': bladeCheck(true),
+  'knife-ct': bladeCheck(false),
   revolver: drumCheck,
   nova: lowSweep,
   spas: turn(
@@ -332,6 +346,7 @@ const inspectionById: Record<string, Key[]> = {
   ],
 }
 
+
 export function pose(w: Arsenal): Pose {
   const i = w.slot,
     t = w.progress
@@ -346,7 +361,7 @@ export function pose(w: Arsenal): Pose {
           : w.action === 'reload'
             ? (reloadById[w.gun.id] ?? reload[i])
             : undefined
-  const home = rest[i]
+  const home = readyPose(w.gun.id) ?? rest[i]
   if (!keys) return home
   // Ease in and out at the action endpoints, but do not stop at each
   // intermediate key. Monotone Hermite tangents keep the view in its authored
