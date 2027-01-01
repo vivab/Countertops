@@ -9,8 +9,8 @@
     <meta name="theme-color" content="#111a20" />
     <link rel="icon" href="data:," />
     <title>Countertops · QASR PASS</title>
-    <script type="module" crossorigin src="/Countertops/assets/index-Byc9XjHb.js"></script>
-    <link rel="stylesheet" crossorigin href="/Countertops/assets/index-BS24p6ZS.css">
+    <script type="module" crossorigin src="/Countertops/assets/index-CtCPAhux.js"></script>
+    <link rel="stylesheet" crossorigin href="/Countertops/assets/index-CB3NcZZ5.css">
   </head>
   <body>
     <canvas id="game"></canvas>
@@ -91,6 +91,7 @@
       <div id="sight"><i></i><i></i><i></i><i></i></div>
       <div id="hit"></div>
       <div id="toast"></div>
+      <section id="death-report" hidden><b id="death-source"></b><span id="death-data"></span></section>
       <div id="vitals">
         <svg viewBox="0 0 24 24"><path d="M8 2h8v6h6v8h-6v6H8v-6H2V8h6z" /></svg
         ><b id="hp">100</b
@@ -113,7 +114,7 @@
       <small id="result-mode"></small>
       <h2 id="outcome"></h2>
       <div class="final-score"><span>КТ</span><strong id="final-ct"></strong><i>—</i><strong id="final-t"></strong><span>Т</span></div>
-      <p id="personal-result"></p>
+      <p id="personal-result"></p><div id="combat-summary"></div>
       <section id="match-reward" hidden aria-label="Награды за матч">
         <small>НАГРАДЫ ЗА МАТЧ</small>
         <div><b id="reward-silver" class="reward-silver">+0 S</b><b id="reward-xp" class="reward-xp">+0 XP</b></div>
@@ -127,10 +128,19 @@
         <button id="rematch" autofocus>Ещё матч</button>
       </footer>
     </dialog>
+    <div id="hud-safe"></div>
+    <dialog id="hud-editor" aria-label="Расстановка кнопок">
+      <section id="hud-tools">
+        <div><strong id="hud-active"></strong><button id="hud-edge" aria-label="Сместить панель">↕</button></div>
+        <label>Размер<input id="hud-scale" type="range" min="70" max="155" step="5"><output id="hud-scale-value"></output></label>
+        <label>Видимость<input id="hud-alpha" type="range" min="25" max="100" step="5"><output id="hud-alpha-value"></output></label>
+        <div><button id="hud-reset">Сброс</button><button id="hud-cancel">Отмена</button><button id="hud-save">Сохранить</button></div>
+      </section>
+    </dialog>
     <dialog id="menu">
       <form method="dialog">
         <h1>
-          COUNTERTOPS <small>0.12.1</small><button aria-label="Закрыть">×</button>
+          COUNTERTOPS <small>0.13.0</small><button aria-label="Закрыть">×</button>
         </h1>
         <label
           >Команда<select id="team">
@@ -169,6 +179,7 @@
             max="80"
             value="24"
         /></label>
+        <button id="edit-hud" type="button">Расставить кнопки HUD</button>
         <label>Движение мишеней<input id="motion" type="checkbox" /></label>
         <label>Сенсорные кнопки<input id="touch" type="checkbox" /></label>
         <p id="guide">
@@ -205,7 +216,7 @@
         <button id="home-options" type="button">
           <svg class="classic-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg><span>Настройки</span>
         </button>
-        <small>0.12.1</small>
+        <small>0.13.0</small>
       </nav>
     </main>
     <dialog id="home-mode-picker" aria-labelledby="home-mode-title">
