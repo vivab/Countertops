@@ -213,6 +213,26 @@ try {
   await tap('#buy-close')
   await tick()
   await buy(true, 'fake-flash')
+  const r = await $('#utility-throw').boundingBox()
+  const touchPoints = [{ x: r.x + r.width / 2, y: r.y + r.height / 2, id: 3 }]
+  await tick(4)
+  await session.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints,
+  })
+  await tick(3)
+  assert.equal(
+    await $('#game').getAttribute('data-weapon-id'),
+    'carry-fake-flash',
+  )
+  await shot('held')
+  await session.send('Input.dispatchTouchEvent', {
+    type: 'touchCancel',
+    touchPoints: [],
+  })
+  await tick(3)
+  assert.equal(await $('#game').getAttribute('data-weapon-id'), 'ak47')
+  assert.ok(await $('#utility-throw').isVisible())
   await tap('#utility-throw')
   await tick(2)
   assert.deepEqual(await belt(), [])

@@ -86,6 +86,10 @@ export async function play({
           '-' +
           Math.random().toString(36).slice(2),
       owner: match ? currentProfileName() : null,
+      damage: 0,
+      shots: 0,
+      landed: 0,
+      headshots: 0,
       kills: 0,
       deaths: 0,
       seconds: 0,
@@ -102,6 +106,28 @@ export async function play({
     }
   }
   let stats = newMatchStats()
+  // Per-life counters are transient, never written to the profile or wallet.
+  const life = { dealt: 0, received: 0, tags: 0, blocked: 0, source: '' }
+  function reportDeath() {
+    el('death-source').textContent = life.source || 'Падение'
+    el('death-data').textContent =
+      'Получено ' +
+      life.received +
+      ' HP  ·  Поглощено ' +
+      life.blocked +
+      '  ·  Нанесено ' +
+      life.dealt +
+      ' HP'
+    if (life.tags)
+      el('death-source').textContent += '   ·   Попаданий ' + life.tags
+    el('death-report').hidden = false
+  }
+  function feedback(kill: boolean, head: boolean) {
+    hit = kill ? 0.26 : 0.16
+    el('hit').dataset.kind = kill ? 'kill' : head ? 'head' : 'tag'
+    sound(kill ? 'confirmed' : head ? 'precision' : 'contact')
+  }
+
   function finishStats() {
     if (
       !match ||
@@ -291,6 +317,9 @@ export async function play({
     toast = 1.3
   }
   function spawnPlayer(spawn: QasrSpawn) {
+    life.dealt = life.received = life.tags = life.blocked = 0
+    life.source = ''
+    el('death-report').hidden = true
     Object.assign(w, new Arsenal())
     player.hp = 100
     player.armor = battle || !match ? 100 : 0
@@ -322,6 +351,8 @@ export async function play({
       player.vy =
       player.vz =
       player.duck =
+      player.landingDip =
+      player.bob =
       player.phase =
       player.land =
         0
@@ -434,6 +465,7 @@ export async function play({
     if (!classic) {
       if (weapon) {
         freeLoadout.set(weapon.slot, id)
+        view.lowerWeapon()
         w.equipWeapon(id, equipmentTeam())
         setScope(false)
         message(weapon.name + ' · выбрано')
@@ -454,6 +486,7 @@ export async function play({
     message(result.message)
     if (!result.ok) return
     if (weapon) {
+      view.lowerWeapon()
       w.equipWeapon(weapon.id, equipmentTeam())
       setScope(false)
       if (!classic.boughtAmmo) w.mag.reserve = Math.floor(w.gun.reserve / 2)
@@ -506,14 +539,25 @@ export async function play({
       (player.hp > 0 && (match.phase === 'live' || match.phase === 'planted'))
     )
   }
-  function tagPlayer(amount: number) {
+  function tagPlayer(amount: number, bot?: QasrBot) {
     if (!canTag()) return
     const absorbed = Math.min(player.armor, Math.round(amount * 0.35))
     player.armor -= absorbed
     // Independent abstract game protection pools, not a medical model.
     const extra = Math.min(helmet, Math.round(amount * 0.13))
     helmet -= extra
-    player.hp = Math.max(0, player.hp - Math.max(1, amount - absorbed - extra))
+    const taken = Math.min(player.hp, Math.max(1, amount - absorbed - extra))
+    life.received += taken
+    life.blocked += absorbed + extra
+    life.tags++
+    player.hp -= taken
+    life.source = bot
+      ? (bot.team === 0 ? 'КТ' : 'Т') +
+        ' · Бот ' +
+        (bot.slot + 1) +
+        '   /   ' +
+        bot.gun.name
+      : 'Граната'
     if (player.hp <= 0)
       message(
         battle ? 'Ожидание возрождения' : 'Вы вне игры до следующего раунда',
@@ -545,6 +589,9 @@ export async function play({
       if (w.heat > 0.72) fx.burst(camera.localToWorld(view.smokePoint(w)))
       fireSound(w.gun, w.silencer, left)
     }
+    let landed = false,
+      killed = false,
+      head = false
     const castOne = (x: number, y: number, z: number) => {
       const d = new V(x, y, z)
       const ray = new R.Ray(camera.position, d)
@@ -568,7 +615,7 @@ export async function play({
         if (target) {
           target.mesh.visible = false
           collider.setEnabled(false)
-          hit = 0.19
+          landed = true
         }
       }
       for (const a of actors()) {
@@ -579,16 +626,31 @@ export async function play({
             botGroup?.bots.some((b) => b.actor === a && b.team === selectedTeam)
           )
             return
-          const activeBeforeHit = a.hp > 0
+          const before = a.hp
+          if (before <= 0) return
           a.damage(part, shot.damage, d)
-          if (match && activeBeforeHit && a.hp <= 0) stats.kills++
-          hit = 0.2
+          const hp = before - Math.max(0, a.hp)
+          life.dealt += hp
+          stats.damage += hp
+          landed = true
+          head ||= part.zone === 'Голова'
+          if (a.hp <= 0) {
+            killed = true
+            if (match) stats.kills++
+            if (part.zone === 'Голова') stats.headshots++
+          }
           message(part.zone + '  ·  ' + Math.max(a.hp, 0) + ' HP')
           return
         }
       }
     }
     shotRays(shot, pitch, yaw, error, castOne)
+    // Count one trigger event, regardless of pellet count or dual side.
+    if (!blade) {
+      stats.shots++
+      if (landed) stats.landed++
+    }
+    if (landed) feedback(killed, head)
   }
   const result = el('result') as HTMLDialogElement
   let leaveIn = 0
@@ -647,6 +709,15 @@ export async function play({
       Math.floor(stats.seconds / 60) +
       ':' +
       String(Math.floor(stats.seconds % 60)).padStart(2, '0')
+    el('combat-summary').textContent =
+      'Урон ' +
+      stats.damage +
+      '   ·   Точность ' +
+      (stats.shots
+        ? Math.round((stats.landed * 100) / stats.shots) + '%'
+        : '—') +
+      '   ·   В голову ' +
+      stats.headshots
     result.showModal()
   }
   function update() {
@@ -685,6 +756,7 @@ export async function play({
         if (match && i === 0 && !match.ownedRifle)
           message('Доступно в меню покупки')
         else {
+          if (w.slot !== i) view.lowerWeapon()
           w.switchTo(i)
           setScope(false)
         }
@@ -708,10 +780,12 @@ export async function play({
       w.gun.speed *
       (key('slow')
         ? 0.32
-        : key('run') || Math.hypot(control.x, control.y) > 0.82
+        : key('run')
           ? 1
-          : 0.69)
+          : 0.69 +
+            0.31 * clamp((Math.hypot(control.x, control.y) - 0.58) / 0.38))
     const jump = control.take('jump')
+    const hpBeforeMove = player.hp
     if (playing)
       player.move(
         x,
@@ -722,6 +796,10 @@ export async function play({
         jump,
         jump && boostAvailable(),
       )
+    if (player.hp < hpBeforeMove) {
+      life.received += hpBeforeMove - player.hp
+      life.source = 'Падение'
+    }
     const oldPos = player.body.translation()
     if (botGroup && match) {
       botGroup.update(
@@ -815,10 +893,8 @@ export async function play({
       camera.position.set(
         pos.x,
         eye -
-          player.land +
-          (player.ground
-            ? 0.0034 * player.speed * Math.sin(player.phase * 2)
-            : 0),
+          player.landingDip +
+          0.0025 * player.bob * Math.sin(player.phase * 2),
         pos.z,
       )
     }
@@ -891,7 +967,16 @@ export async function play({
                     return
                   const part = actor.parts.find((p) => p.zone === 'Корпус')
                   if (!part || actor.hp <= 0) return
+                  const hp = actor.hp
                   actor.damage(part, points, new V(0, 1, 0))
+                  if (owner === 'player') {
+                    const dealt = hp - Math.max(0, actor.hp)
+                    stats.damage += dealt
+                    if (player.hp > 0) {
+                      life.dealt += dealt
+                      feedback(actor.hp <= 0, false)
+                    }
+                  }
                   if (match && actor.hp <= 0 && owner === 'player')
                     stats.kills++
                 },
@@ -906,7 +991,10 @@ export async function play({
     if (match && botGroup) {
       if (player.hp <= 0) {
         player.capsule.setEnabled(false)
-        if (aliveAtStart && match.phase !== 'match-end') stats.deaths++
+        if (aliveAtStart && match.phase !== 'match-end') {
+          stats.deaths++
+          reportDeath()
+        }
       }
       const before = match.phase
       if (match.tick(step, roster())) resetRound()
@@ -1207,6 +1295,11 @@ export async function play({
       classic.interaction.kind === 'plant'
     if (planting) setScope(false)
     view.showObjective(!!planting)
+    view.showUtility(
+      !planting && canTag() && !scoped && !w.action && !control.down('fire')
+        ? ui.utilityPreview
+        : null,
+    )
     view.update(w, player, time, match ? selectedTeam : control.team)
     hud()
     renderer.clear()

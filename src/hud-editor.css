@@ -1,0 +1,127 @@
+#edit-hud {
+  display: block;
+  width: 100%;
+  padding: 9px;
+  color: var(--gold);
+  border: 1px solid #ffc65155;
+}
+.qasr-home #edit-hud {
+  display: none;
+}
+#hud-safe {
+  position: fixed;
+  inset: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+    max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  pointer-events: none;
+}
+body:is(.editing-hud, .hud-measure) #hud #mobile {
+  display: block !important;
+  inset: 0;
+}
+body:is(.editing-hud, .hud-measure)
+  #hud
+  :is(#mobile button, #stick, #utility-belt, #weapons) {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  visibility: visible !important;
+}
+.editing-hud #menu {
+  visibility: hidden;
+}
+.editing-hud #menu::backdrop,
+#hud-editor::backdrop {
+  background: transparent;
+  backdrop-filter: none;
+}
+#hud-editor {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: #08182233;
+}
+#hud-editor * {
+  touch-action: none;
+}
+#hud-editor .hud-handle {
+  position: absolute;
+  border: 1px dashed #e8f4ff99;
+  border-radius: 50%;
+  background: transparent;
+  cursor: grab;
+}
+#hud-editor [data-control='utility-throw'] {
+  border-radius: 6px;
+}
+#hud-editor .picked {
+  outline: 2px solid #ffca53;
+  outline-offset: 3px;
+  box-shadow: 0 0 17px #ffcd5355;
+  z-index: 1;
+}
+#hud-tools {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  transform: translateX(-50%);
+  top: max(6px, env(safe-area-inset-top));
+  width: min(390px, 56vw);
+  background: #101f2ef5;
+  border-radius: 10px;
+  border: 1px solid #aebcc648;
+  padding: 8px 12px;
+  color: #c6d6e4;
+  font-size: 12px;
+}
+#hud-tools.below {
+  top: auto;
+  bottom: max(6px, env(safe-area-inset-bottom));
+}
+#hud-tools div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#hud-active {
+  color: #ffd069;
+  font-size: 14px;
+  flex: 1;
+}
+#hud-tools label {
+  display: grid;
+  grid-template-columns: 74px 1fr 40px;
+  gap: 4px;
+  margin: 2px 0;
+}
+#hud-tools input {
+  width: 100%;
+  min-width: 0;
+  height: 22px;
+  accent-color: #ffc656;
+}
+#hud-tools output {
+  text-align: right;
+  color: #fff;
+}
+#hud-tools button {
+  flex: 1;
+  padding: 7px 3px;
+  color: #dce7f1;
+  background: #273c4d;
+}
+#hud-tools #hud-edge {
+  flex: 0 0 30px;
+  padding: 4px;
+}
+#hud-tools #hud-save {
+  background: #ffc955;
+  color: #192331;
+}

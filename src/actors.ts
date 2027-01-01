@@ -171,6 +171,12 @@ export class Actor {
   private aimBlend = 0
   private strideSwing = 0
   private strideLean = 0
+  private torsoTwist = 0
+  private sensorPosition = new V()
+  private sensorOffset = new V()
+  private sensorScale = new V()
+  private sensorRotation = new T.Quaternion()
+  private fallSequence = 0
   constructor(
     private make: Kit,
     scene: T.Scene,
@@ -480,7 +486,7 @@ export class Actor {
   resetLocomotion(side: 0 | 1 = 0) {
     this.groundMotion.reset(side)
     this.aimBlend = 0
-    this.strideSwing = this.strideLean = 0
+    this.strideSwing = this.strideLean = this.torsoTwist = 0
   }
   locomote(
     time: number,
@@ -508,6 +514,8 @@ export class Actor {
     // Body mass follows foot contacts with smoothly damped follow-through.
     // Avoid snapping the torso to its stationary pose when the last step lands.
     const blend = 1 - Math.exp(-dt * 11)
+    this.torsoTwist +=
+      (frame.turning * (0.18 - 0.1 * this.aimBlend) - this.torsoTwist) * blend
     this.strideSwing +=
       (frame.speed * Math.sin(frame.phase) - this.strideSwing) * blend
     this.strideLean +=
@@ -599,12 +607,15 @@ export class Actor {
         this.hurt * 0.3 +
         (this.local ? 0 : air * 0.12 + duck * 0.18) +
         (contacts ? walk * 0.095 * (1 - aim * 0.6) : 0),
-      contacts ? 0.055 + this.strideSwing * 0.1 * (1 - aim * 0.65) : 0.14,
+      contacts
+        ? 0.055 + this.torsoTwist + this.strideSwing * 0.1 * (1 - aim * 0.65)
+        : 0.14,
       0.013 * idle + (contacts ? this.strideLean : 0),
     )
     head.rotation.set(
       -torso.rotation.x + 0.045,
-      -0.07 - (contacts ? this.strideSwing * 0.035 : 0),
+      -0.07 -
+        (contacts ? this.strideSwing * 0.035 - this.torsoTwist * 0.38 : 0),
       -torso.rotation.z * 0.72,
     )
     head.position.x = -0.6
@@ -691,13 +702,16 @@ export class Actor {
     this.syncBodyCollision(duck)
     this.model.updateMatrixWorld(true)
     for (const { node, offset, collider } of this.parts) {
-      const q = node.getWorldQuaternion(new T.Quaternion())
-      collider.setTranslation(
-        new V(0, offset, 0)
-          .applyQuaternion(q)
-          .add(node.getWorldPosition(new V())),
+      // World matrices were just updated. Avoid two ancestor traversals and
+      // three temporary objects for every sensor on every simulation step.
+      node.matrixWorld.decompose(
+        this.sensorPosition,
+        this.sensorRotation,
+        this.sensorScale,
       )
-      collider.setRotation(q)
+      this.sensorOffset.set(0, offset, 0).applyQuaternion(this.sensorRotation)
+      collider.setTranslation(this.sensorPosition.add(this.sensorOffset))
+      collider.setRotation(this.sensorRotation)
     }
   }
   damage(part: Part, amount: number, dir: T.Vector3) {
@@ -709,6 +723,14 @@ export class Actor {
     if (this.hp > 0) return
     this.bodyCollider?.setEnabled(false)
     this.gun.visible = false
+    const sway = Math.sin(
+      ++this.fallSequence * 2.4 +
+        this.model.position.x * 1.1 +
+        this.model.position.z * 0.47,
+    )
+    const impact = dir.clone().normalize()
+    // Distribute momentum over the torso instead of whipping a light
+    // extremity. Keep joint limits and ground contacts active on every fall.
     for (const p of this.parts) {
       const c = p.collider
       c.setEnabled(false)
@@ -787,7 +809,14 @@ export class Actor {
       const parent = this.parts.find((a) => a.node === p.node.parent)
       if (parent?.body)
         jointFor(this.world, parent, p, p.node.getWorldPosition(new V()))
-      if (part === p) b.applyImpulse(dir.clone().multiplyScalar(23), true)
+      if (part === p) b.applyImpulse(impact.clone().multiplyScalar(6), true)
+      if (p.node.name === 'spine' || p.node.name === 'hips') {
+        const spine = p.node.name === 'spine'
+        const impulse = impact.clone().multiplyScalar(spine ? 11 : 6)
+        impulse.x += sway * (spine ? 5 : -2)
+        impulse.z += (spine ? -3 : 1) * Math.cos(this.model.rotation.y)
+        b.applyImpulse(impulse, true)
+      }
     }
     // Gloves are normally attached to the held model. Preserve them on the
     // fallen character when that model becomes hidden.

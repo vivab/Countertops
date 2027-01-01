@@ -200,6 +200,8 @@ i:nth-child(4) {
 .touch #mobile {
   display: block;
   inset: 0;
+}
+#mobile > * {
   opacity: var(--opacity);
 }
 #mobile button,
@@ -1388,3 +1390,25 @@ body.qasr-home #menu h1 small{color:#aac9e2}
 #result #leave-seconds { display:inline; font-size:13px; font-weight:normal; opacity:.78; }
 #result #rematch {background:#ffc665; color:#171e23;}
 #result button:focus-visible {outline:2px solid white;outline-offset:2px}
+
+#death-report {
+  top:calc(var(--top,5px) + 52px);left:50%;transform:translateX(-50%);
+  display:grid;gap:4px;padding:8px 13px;border-left:3px solid #ec8662;
+  background:#0b141eed;border-radius:4px;line-height:1.24;
+  font-size:clamp(10px,2.75vh,14px);white-space:nowrap;pointer-events:none;
+}
+#death-source {color:#ffd2ae}
+#death-data,#combat-summary {color:#d1dfed;font-size:clamp(10px,2.65vh,13px)}
+#combat-summary {margin:0 0 1.5vh}
+#hit:not(:empty) {font-size:0;width:24px;height:24px;filter:drop-shadow(0 1px 2px #121921);color:#fff;
+  background:linear-gradient(currentColor,currentColor) center top / 2px 6px,
+  linear-gradient(currentColor,currentColor) center bottom / 2px 6px,
+  linear-gradient(currentColor,currentColor) left center / 6px 2px,
+  linear-gradient(currentColor,currentColor) right center / 6px 2px;
+  background-repeat:no-repeat;animation:contact .13s ease-out}
+#hit[data-kind="kill"]:not(:empty) {color:#ff8266;width:30px;height:30px}
+#hit[data-kind="head"]:not(:empty) {color:#ffda87}
+@keyframes contact {from {scale:1.22} to {scale:1}}
+#hud .radial-wheel .wheel-item.hovered .wheel-item-name {color:#ffda82}
+#hud .radial-wheel .wheel-item.hovered .wheel-preview {transform:scale(1.09)}
+#hud .radial-wheel .wheel-preview {transition:transform 85ms}

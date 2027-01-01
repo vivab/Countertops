@@ -1,3 +1,4 @@
+import { Wrist, wristMounts } from './wrist'
 import { palmFits } from './grip-contacts'
 import { HandPose } from './hand-pose'
 import { readyPose, viewElbow } from './view-framing'
@@ -308,31 +309,50 @@ export async function kit() {
   })
   // Local procedural textile maps, shared by every NPC of the two teams.
   // Non-synthetic cloth detail and understated multi-scale dye variation.
-  const uniform = (desert: boolean) => texture(c => {
-    const n=c.canvas.width, a=c.createImageData(n,n);
-    let seed=81257;
-    for(let y=0;y<n;y++) for(let x=0;x<n;x++){
-      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
-      const u=x/n*2*Math.PI,v=y/n*2*Math.PI;
-      const patch=Math.sin(u*3+Math.sin(v*4)*0.7)+0.4*Math.cos(v*5+Math.cos(u*2));
-      const weave=Math.sin((x+y)*Math.PI*0.5)*Math.cos((x-y)*Math.PI*0.5);
-      const l=221+patch*(desert?9:6)+weave*4+(seed/4294967296-0.5)*13;
-      a.data.set([l,l,l,255],4*(x+y*n));
-    }
-    c.putImageData(a,0,0);
-  },128)
-  const ctTextile=uniform(false),tTextile=uniform(true)
-  ctTextile.repeat.set(3,3);tTextile.repeat.set(3,3)
-  for(const name of ['ct','t']) root.getObjectByName(name)?.traverse(o=>{
-    if(!(o instanceof T.Mesh)||!(o.material instanceof T.MeshStandardMaterial))return
-    const m=o.material
-    if(!/^npc-(trousers|jacket|carrier|seam)/.test(m.name)) return
-    m.map=name==='ct'?ctTextile:tTextile
-    m.normalMap=normal
-    m.normalScale.setScalar(0.14)
-    m.roughness=0.92
-    m.metalness=0
-  })
+  const uniform = (desert: boolean) =>
+    texture((c) => {
+      const n = c.canvas.width,
+        a = c.createImageData(n, n)
+      let seed = 81257
+      for (let y = 0; y < n; y++)
+        for (let x = 0; x < n; x++) {
+          seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+          const u = (x / n) * 2 * Math.PI,
+            v = (y / n) * 2 * Math.PI
+          const patch =
+            Math.sin(u * 3 + Math.sin(v * 4) * 0.7) +
+            0.4 * Math.cos(v * 5 + Math.cos(u * 2))
+          const weave =
+            Math.sin((x + y) * Math.PI * 0.5) *
+            Math.cos((x - y) * Math.PI * 0.5)
+          const l =
+            221 +
+            patch * (desert ? 9 : 6) +
+            weave * 4 +
+            (seed / 4294967296 - 0.5) * 13
+          a.data.set([l, l, l, 255], 4 * (x + y * n))
+        }
+      c.putImageData(a, 0, 0)
+    }, 128)
+  const ctTextile = uniform(false),
+    tTextile = uniform(true)
+  ctTextile.repeat.set(3, 3)
+  tTextile.repeat.set(3, 3)
+  for (const name of ['ct', 't'])
+    root.getObjectByName(name)?.traverse((o) => {
+      if (
+        !(o instanceof T.Mesh) ||
+        !(o.material instanceof T.MeshStandardMaterial)
+      )
+        return
+      const m = o.material
+      if (!/^npc-(trousers|jacket|carrier|seam)/.test(m.name)) return
+      m.map = name === 'ct' ? ctTextile : tTextile
+      m.normalMap = normal
+      m.normalScale.setScalar(0.14)
+      m.roughness = 0.92
+      m.metalness = 0
+    })
   // The same names occur on uniforms (e.g. oxide equipment details), so
   // material copies are scoped strictly to the three old prop roots.
   const steelFinish = propAlbedo('steel'),
@@ -436,9 +456,10 @@ function viewSurface(leather: boolean) {
         const second =
           Math.sin(x * 0.19 + Math.sin(y * 0.1) * 1.3) * Math.cos(y * 0.14)
         const pores = noise < -0.46 ? -5 : 0
-        const twill=Math.sin((x+y)*Math.PI/4)*Math.cos((x-y)*Math.PI/8)
+        const twill =
+          Math.sin(((x + y) * Math.PI) / 4) * Math.cos(((x - y) * Math.PI) / 8)
         const val = leather
-          ? 211 + broad * 9 + second * 8 + noise * 28 + twill*15
+          ? 211 + broad * 9 + second * 8 + noise * 28 + twill * 15
           : 230 + broad * 8 + second * 3 + noise * 12 + pores
         const i = (y * 256 + x) * 4
         a.data.set([val, val, val, 255], i)
@@ -536,6 +557,16 @@ export class View {
   lagY = 0
   team = -1
   private motionTime = -1
+  private lowering = false
+  private departureY = 0
+  // Save the last rendered pose, including any interrupted reload. The
+  // inventory and cooldown switch immediately on the simulation side.
+  lowerWeapon() {
+    this.lowering = !!this.propId && !this.propId.startsWith('carry-')
+    this.departureY = this.rig.position.y
+  }
+  private carryStart = -Infinity
+  private verticalBlend = 0
   private walkBlend = 0
   private runBlend = 0
   private landingBlend = 0
@@ -544,7 +575,7 @@ export class View {
   private forward = new V()
   private cuffRotation = new T.Quaternion()
   private armMatrix = new T.Matrix4()
-  private handRight = new V()
+  private wrist = new Wrist()
   private lastVisual = ''
   private lastAction = ''
   private lastProgress = 1
@@ -656,6 +687,14 @@ export class View {
   update(w: Arsenal, p: Player, time: number, team: number) {
     const carried = this.holdingObjective ? 'objective' : this.heldUtility
     const objective = carried === 'objective'
+    if (carried || w.action !== 'draw') this.lowering = false
+    if (this.lowering && w.progress < 0.235) {
+      this.rig.position.y = this.departureY - 0.51 * wave(w.progress, 0, 0.235)
+      this.flare.visible = false
+      this.flash.intensity = 0
+      return
+    }
+    const entering = this.lowering ? 1 - wave(w.progress, 0.235, 0.58) : 0
     const i = carried ? 1 : w.slot,
       a = carried ? '' : w.action,
       t = w.progress
@@ -832,6 +871,12 @@ export class View {
       this.previousLeftRotation.copy(l.quaternion)
       this.transitionStart = time
     }
+    if (
+      visualKey !== this.lastVisual &&
+      (carried || this.lastVisual?.startsWith('carry-'))
+    )
+      this.carryStart = time
+    const liftItem = 1 - wave(time - this.carryStart, 0, 0.19)
     this.lastVisual = visualKey
     this.lastAction = a
     this.lastProgress = t
@@ -842,13 +887,14 @@ export class View {
       this.motionTime < 0 ? 1 / 60 : clamp(time - this.motionTime, 0, 0.1)
     this.motionTime = time
     const ease = 1 - Math.exp(-10 * dt)
+    this.verticalBlend +=
+      (clamp(p.vy, -5, 5) - this.verticalBlend) * (1 - Math.exp(-16 * dt))
     this.walkBlend +=
       (clamp(p.speed / 5) * (p.ground ? 1 : 0.2) - this.walkBlend) * ease
     this.runBlend +=
       (clamp((p.speed / w.gun.speed - 0.74) * 4) - this.runBlend) * ease
     this.landingBlend += (p.land - this.landingBlend) * (1 - Math.exp(-19 * dt))
-    const focus =
-      blade && a === 'inspect' ? wave(t, 0, 0.19) - wave(t, 0.81, 1) : 0
+    const focus = a === 'inspect' ? wave(t, 0, 0.19) - wave(t, 0.81, 1) : 0
     const bob = this.walkBlend * (1 - 0.7 * focus),
       run = this.runBlend * (1 - 0.91 * focus)
     // Superimpose the short tail of the preceding shot. Rapid fire must
@@ -896,7 +942,7 @@ export class View {
           : 0
     const frameBlend = 1 - 0.28 * Math.max(check, draw)
     const stride = Math.sin(p.phase)
-    const pace = blade ? 1.26 : ak ? 0.62 : 0.87
+    const pace = blade ? 1.04 : ak ? 0.54 : 0.75
     this.rig.position
       .set(
         x +
@@ -916,7 +962,9 @@ export class View {
           k * 0.22 -
           p.duck * 0.76 +
           this.landingBlend * 17 -
-          p.vy * 0.31,
+          this.verticalBlend * 0.27 -
+          23 * liftItem -
+          36 * entering,
         z +
           framing[2] * frameBlend +
           k * travel +
@@ -927,7 +975,11 @@ export class View {
       )
       .multiplyScalar(0.01)
     this.rig.rotation.set(
-      rx + k * lift - run * (blade ? 0.156 : ak ? 0.12 : 0.09) + this.lagY,
+      rx -
+        0.32 * liftItem +
+        k * lift -
+        run * (blade ? 0.156 : ak ? 0.12 : 0.09) +
+        this.lagY,
       ry + run * (blade ? 0.22 : ak ? 0.19 : 0.06) + 0.16 * handle,
       rz + pace * 0.046 * bob * stride + (ak ? 0 : 0.004) * k - 0.23 * handle,
       'YXZ',
@@ -1106,9 +1158,15 @@ export class View {
       l.position.set(-13.45, -2.3, 4.7)
       l.rotation.set(0.16, -0.88, -0.13)
     } else if (carried) {
-      r.position.set(1, -2.6, 0.6)
+      const round = carried === 'he'
+      const tall = carried === 'molotov' || carried === 'incendiary'
+      r.position.set(
+        round ? 1.38 : 1,
+        tall ? -3.2 : round ? -1.5 : -2.4,
+        round ? 1.4 : 0.6,
+      )
       r.rotation.set(0.03, 0.24, 0.08)
-      l.position.set(-15, -8.2, 2.1)
+      l.position.set(-19 - liftItem * 3, -6.9 - liftItem * 8 + breath, 2.1)
       l.rotation.set(0.28, -0.48, 0.18)
     } else if (blade) {
       // Start the free hand a beat after the right. During the pass the
@@ -1168,7 +1226,7 @@ export class View {
       l.position.x -= 9 * Math.sin(grasp * Math.PI)
       l.position.y -= 4 * Math.sin(grasp * Math.PI)
       const rotate = new T.Quaternion().setFromEuler(
-        new T.Euler(1.55, 0, -0.4, 'ZYX'),
+        new T.Euler(0.48, -0.35, -0.44, 'ZYX'),
       )
       l.quaternion.slerp(rotate.premultiply(sil.quaternion), grasp)
     } else if (load && mag) {
@@ -1195,9 +1253,11 @@ export class View {
         l.position.lerp(restSupport, rack * 0.72)
         l.rotation.set(
           fit.leftTilt[0] +
-            (top ? mag.rotation.x : ak ? 1.32 : -0.24) * grip * (1 - rack),
-          fit.leftTilt[1] + (top ? 0 : ak ? -0.4 : 0) * grip * (1 - rack),
-          fit.leftTilt[2] + (top ? -2.64 : ak ? 0.37 : 0.2) * grip * (1 - rack),
+            (top ? 0.28 * mag.rotation.x : ak ? 0.24 : -0.24) *
+              grip *
+              (1 - rack),
+          fit.leftTilt[1] + (top ? 0.12 : ak ? -0.14 : 0) * grip * (1 - rack),
+          fit.leftTilt[2] + (top ? -0.91 : ak ? 0.28 : 0.2) * grip * (1 - rack),
         )
       } else {
         const target = new V(...(ak ? [0, -8, -1.6] : [0, -8.7, 1.2]))
@@ -1215,8 +1275,8 @@ export class View {
         )
         l.position.y += Math.sin(Math.PI * rack) * 12
         l.rotation.set(
-          ak ? pull * 0.61 : -0.21 * grip,
-          ak ? -1.35 * grip : 0,
+          ak ? pull * 0.23 : -0.21 * grip,
+          ak ? -0.15 * grip : 0,
           ak ? grip * 0.32 : 0.13 * grip,
         )
       }
@@ -1305,24 +1365,12 @@ export class View {
       this.bladeHands[1].gripKnife(1 - 0.12 * draw)
     }
     for (const [j, h] of [l, r].entries()) {
-      const handAnchor =
-        ak && !j
-          ? this.supportHand.palm.position.toArray()
-          : blade && j
-            ? this.bladeHands[1].palm.position.toArray()
-            : j === 0 && !mirrored
-              ? anchors.support
-              : stockGrip
-                ? [4.1, -0.96, 5.51]
-                : anchors.trigger
-      const wrist = new V()
-        .fromArray(handAnchor)
-        .multiply(h.scale)
-        .applyQuaternion(h.quaternion)
-        .add(h.position)
       const arm = this.arms[j]
-      arm.position.copy(wrist)
       if (blade) {
+        arm.position
+          .copy(this.bladeHands[j].palm.position)
+          .applyQuaternion(h.quaternion)
+          .add(h.position)
         // Keep the cuff fixed to the hand, including its roll. A moving
         // elbow follows the metacarpal axis instead of forcing the palm
         // to double back towards a stationary point under the camera.
@@ -1346,46 +1394,41 @@ export class View {
       )
       if (j === 0 && sil && w.adjustingSilencer)
         end.x -= 24 * (wave(t, 0, 0.21) - wave(t, 0.8, 1))
-      const elbow = toRig(end)
-      const dir = elbow.sub(wrist)
-      arm.scale.x = clamp(Math.abs(h.scale.x), 0.87, 1.07)
-      arm.scale.z = clamp(Math.abs(h.scale.z), 0.9, 1.08)
-      arm.scale.y = clamp(dir.length() / 32, 0.67, 1.65)
-      // A stable camera-relative lateral axis avoids a sudden roll of the
-      // cuff near vertical poses. Both forearms still start exactly at wrist.
-      this.up.copy(dir).normalize()
-      this.right.set(1, 0, 0).applyQuaternion(inverse)
-      this.right.addScaledVector(this.up, -this.right.dot(this.up))
-      if (this.right.lengthSq() < 0.01) {
-        this.right.set(0, 0, 1).applyQuaternion(inverse)
-        this.right.addScaledVector(this.up, -this.right.dot(this.up))
-      }
-      this.right.normalize()
-      // Follow part of the rendered palm roll when its lateral axis is
-      // stable. The camera axis remains the fallback near singular poses.
-      this.handRight.set(1, 0, 0).applyQuaternion(h.quaternion)
-      this.handRight.addScaledVector(this.up, -this.handRight.dot(this.up))
-      if (this.handRight.lengthSq() > 0.06) {
-        this.handRight.normalize()
-        const alignment = this.handRight.dot(this.right)
-        if (alignment < 0) this.handRight.negate()
-        this.right.lerp(this.handRight, 0.38 * Math.abs(alignment)).normalize()
-      }
-      this.forward.crossVectors(this.right, this.up).normalize()
-      arm.quaternion.setFromRotationMatrix(
-        this.armMatrix.makeBasis(this.right, this.up, this.forward),
+      const cradle = ak && j === 0
+      const mount = cradle
+        ? wristMounts.cradle
+        : j === 0 && !mirrored
+          ? wristMounts.brace
+          : stockGrip
+            ? wristMounts.stock
+            : wristMounts.pistol
+      this.wrist.fit(
+        arm,
+        h,
+        toRig(end),
+        mount,
+        cradle ? this.supportHand.palm : undefined,
       )
       if (ak && !j) continue
       for (let f = 0; f < 4; f++) {
         const joint = h.getObjectByName('digit' + f + '1')!
         joint.rotation.z = 0
         joint.rotation.y =
-          j === 0 && !dual
-            ? -0.44 * Math.sin(grip * Math.PI)
-            : f === 0
-              ? (dual ? punch(j === 0 ? w.sinceLeft : w.sinceRight) : impulse) *
-                0.28
-              : (fit?.fingerCurl ?? 0)
+          carried && !objective
+            ? j
+              ? f === 0
+                ? 0.38
+                : carried === 'he'
+                  ? -0.07
+                  : 0.04
+              : -0.48 - f * 0.06
+            : j === 0 && !dual
+              ? -0.44 * Math.sin(grip * Math.PI)
+              : f === 0
+                ? (dual
+                    ? punch(j === 0 ? w.sinceLeft : w.sinceRight)
+                    : impulse) * 0.28
+                : (fit?.fingerCurl ?? 0)
         joint.rotation.x = 0
         h.getObjectByName('digit' + f + '2')!.rotation.y = 0
       }

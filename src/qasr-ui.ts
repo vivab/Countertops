@@ -135,7 +135,7 @@ class MiniMap {
     }
     ctx.save()
     outline()
-    ctx.fillStyle = '#776c4f'
+    ctx.fillStyle = '#907f60'
     ctx.fill()
     ctx.clip()
     const footprint = ({ x, z, w, d }: Footprint, fill: string) => {
@@ -155,8 +155,8 @@ class MiniMap {
         obstacle.kind === 'step' || obstacle.kind === 'terrace'
           ? '#ab976d'
           : obstacle.kind === 'cover' || obstacle.kind === 'column'
-          ? '#3d4c4a'
-          : '#263943',
+            ? '#3d4c4a'
+            : '#263943',
       )
     }
     ctx.restore()
@@ -164,7 +164,7 @@ class MiniMap {
     ctx.strokeStyle = '#e9d39c80'
     ctx.lineWidth = 1.5
     ctx.stroke()
-    ctx.font = 'bold 18px Arial'
+    ctx.font = 'bold 21px Arial'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     for (const zone of zones) {
@@ -187,7 +187,7 @@ class MiniMap {
       ctx.fill()
       ctx.fillStyle = '#fff6db'
       ctx.strokeStyle = '#203238'
-      ctx.lineWidth = 3.2
+      ctx.lineWidth = 4.5
       ctx.strokeText(label, this.x(zone.x), this.z(zone.z))
       ctx.fillText(label, this.x(zone.x), this.z(zone.z))
     }
@@ -231,7 +231,7 @@ class MiniMap {
     for (const mark of marks) {
       const [x, y] = xy(mark.x, mark.z)
       ctx.beginPath()
-      ctx.arc(x, y, mark.kind === 'ally' ? 3.8 : 5.2, 0, Math.PI * 2)
+      ctx.arc(x, y, mark.kind === 'ally' ? 4.8 : 6.1, 0, Math.PI * 2)
       if (mark.kind === 'last') {
         // Ring only: its center shows the actual static map underneath.
         ctx.strokeStyle = '#ff5a63'
@@ -241,7 +241,7 @@ class MiniMap {
         ctx.fillStyle = mark.kind === 'ally' ? '#6fdcf2' : '#ff4855'
         ctx.fill()
         ctx.strokeStyle = '#112029'
-        ctx.lineWidth = 1.2
+        ctx.lineWidth = 2.1
         ctx.stroke()
       }
     }
@@ -279,15 +279,15 @@ class MiniMap {
       ctx.translate(x, y)
       ctx.rotate(-state.player.yaw)
       ctx.beginPath()
-      ctx.moveTo(0, -7)
-      ctx.lineTo(5, 5)
+      ctx.moveTo(0, -10)
+      ctx.lineTo(7, 7)
       ctx.lineTo(0, 3)
-      ctx.lineTo(-5, 5)
+      ctx.lineTo(-7, 7)
       ctx.closePath()
       ctx.fillStyle = state.player.alive ? '#ffffff' : '#9a9a9a'
       ctx.fill()
       ctx.strokeStyle = '#111c23'
-      ctx.lineWidth = 1.6
+      ctx.lineWidth = 2.4
       ctx.stroke()
       ctx.restore()
     }
@@ -303,6 +303,7 @@ export class QasrUI {
   private utilityWheel!: RadialWheel
   private utilitySelected: UtilityId | null = null
   private utilityRequested: UtilityId | null = null
+  private throwPointer: number | null = null
   private utilityOptions: UtilityId[] = []
   private beltKey = ''
   private utilityBelt = el('utility-belt')
@@ -382,7 +383,9 @@ export class QasrUI {
       if (!modePicker.open || this.home.hidden) return
       closePicker()
       this.startRequested = true
-      requestAnimationFrame(() => this.options.start(this.homeMode, this.homeTeam))
+      requestAnimationFrame(() =>
+        this.options.start(this.homeMode, this.homeTeam),
+      )
       this.options.control.clear()
     }
     el('home-mode-back').onclick = el('home-mode-close').onclick = closePicker
@@ -428,7 +431,24 @@ export class QasrUI {
       },
       () => !this.paused && !this.utilityBelt.hidden,
     )
-    el('utility-throw').onclick = () => this.queueUtility()
+    const throwButton = el('utility-throw') as HTMLButtonElement
+    throwButton.onpointerdown = (event) => {
+      if (
+        event.button !== 0 ||
+        throwButton.disabled ||
+        this.paused ||
+        this.throwPointer !== null
+      )
+        return
+      this.throwPointer = event.pointerId
+    }
+    const releaseThrow = (event: PointerEvent) => {
+      if (event.pointerId === this.throwPointer) this.throwPointer = null
+    }
+    window.addEventListener('pointerup', releaseThrow, true)
+    window.addEventListener('pointercancel', releaseThrow, true)
+    throwButton.addEventListener('lostpointercapture', releaseThrow)
+    throwButton.onclick = () => this.queueUtility()
     this.shop.addEventListener('close', () => this.syncPause())
     this.shop.addEventListener('cancel', () => this.clearAction())
     const startAction = (event: PointerEvent) => {
@@ -528,6 +548,15 @@ export class QasrUI {
   resetRadar() {
     this.map.reset()
   }
+  get utilityPreview() {
+    // Keep throw-on-release semantics. Holding the button shows the selected
+    // item; cancelling the contact never consumes inventory.
+    return this.throwPointer !== null &&
+      !this.utilityBelt.hidden &&
+      !this.paused
+      ? this.utilitySelected
+      : null
+  }
   takeUtility() {
     const id = this.utilityRequested
     this.utilityRequested = null
@@ -578,6 +607,7 @@ export class QasrUI {
     hide(this.utilityBelt, !active || !ids.length)
     const enabled =
       active && !this.paused && (s.phase === 'live' || s.phase === 'planted')
+    if (!enabled) this.throwPointer = null
     ;(el('utility-throw') as HTMLButtonElement).disabled = !enabled
     const key = ids
       .map((d) => d.id + ':' + s.utilityInventory?.[d.id])
@@ -614,6 +644,7 @@ export class QasrUI {
     )
   }
   private clearAction() {
+    this.throwPointer = null
     this.utilityRequested = null
     this.closeUtilityList()
     this.actionPointer.clear()

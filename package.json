@@ -1,6 +1,6 @@
 {
   "name": "countertops",
-  "version": "0.12.1",
+  "version": "0.13.0",
   "description": "",
   "scripts": {
     "test": "node --import tsx --test tests/*.test.ts",
@@ -22,6 +22,8 @@
     "test:armory-browser": "node tests/armory-browser.mjs",
     "test:utility-browser": "node tests/utility-browser.mjs",
     "test:field-hud": "node tests/field-hud-browser.mjs",
+    "test:hud-editor": "node tests/hud-editor-browser.mjs",
+    "test:match-performance": "node tests/match-performance.mjs",
     "test:match-end": "node tests/match-end-browser.mjs"
   },
   "repository": {

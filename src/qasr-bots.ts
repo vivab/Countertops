@@ -204,6 +204,8 @@ export class QasrBot {
   target: QasrBot | "player" | null = null;
   speed = 0;
   movementHeading: number | null = null;
+  coverSide = 0;
+  coverTime = 0;
   duck = 0;
   phase = 0;
   animation = 0;
@@ -268,6 +270,7 @@ export class QasrBot {
     this.target = null;
     this.speed = 0;
     this.movementHeading = null;
+    this.coverSide = this.coverTime = 0;
     this.duck = 0;
     this.phase = (this.slot * Math.PI) / 3;
     this.animation = this.slot * 0.21;
@@ -803,9 +806,26 @@ export class QasrBots {
       const range = Math.max(0.01, dist(p, at));
       const vx = (at.x - p.x) / range,
         vz = (at.z - p.z) / range;
-      const side = Math.sin(bot.animation * 2.7 + bot.slot) > 0 ? 1 : -1;
+      // Commit to a clear side for a short interval. Probe before reaching
+      // a jamb, and never steer out over a drop to continue a strafe.
+      bot.coverTime -= dt;
+      if(bot.coverTime<=0 || bot.idleClock>.14) {
+        const canStep=(side:number)=>{
+          const x=p.x+side*vz*.68, z=p.z-side*vx*.68;
+          const y=qasrFloorAt(x,z);
+          return Math.abs(y-p.y)<=.26 && qasrPointClear(x,z,y,.39);
+        };
+        const wanted=bot.coverSide ? -bot.coverSide : (bot.slot%2?1:-1);
+        bot.coverSide=canStep(wanted)?wanted:canStep(-wanted)?-wanted:0;
+        bot.coverTime=.64+.72*hash(bot.id+":"+bot.tagSerial);
+      }
+      const side=bot.coverSide;
       const toward =
         bot.reloadLeft > 0 ? -1.6 : range < 4 ? -0.7 : range > 14 ? 0.6 : 0.03;
+      if(!side && Math.abs(toward)<.1){
+        bot.speed*=Math.exp(-dt*12);
+        return 0;
+      }
       dx = side * vz + vx * toward;
       dz = -side * vx + vz * toward;
       bot.progressClock = 0;
@@ -841,7 +861,13 @@ export class QasrBots {
               : 1.48
             : 3.13) *
       bot.style.pace;
-    bot.speed += (pace - bot.speed) * (1 - Math.exp(-dt * 5));
+    // Brake before the final waypoint rather than snapping to zero when
+    // arriving at the objective. Intermediate route nodes stay continuous.
+    const arrival=!bot.target && bot.pathIndex===bot.path.length-1
+      ? clamp((length-(bot.wantsObjective && !goal.droppedBomb?1.1:.55))/1.18,.18,1)
+      : 1;
+    const targetSpeed=pace*arrival;
+    bot.speed += (targetSpeed - bot.speed) * (1 - Math.exp(-dt * (targetSpeed<bot.speed?10:5)));
     const spaced = (
       x: number,
       y: number,
@@ -853,7 +879,7 @@ export class QasrBots {
       const d = Math.hypot(x - q.x, z - q.z);
       return d >= radius || d > dist(p, q) + 1e-5;
     };
-    const side = bot.slot % 2 ? 1 : -1;
+    const side = (bot.slot+bot.routeAttempt) % 2 ? 1 : -1;
     let moved = 0,
       movedX = 0,
       movedZ = 0;
@@ -892,7 +918,7 @@ export class QasrBots {
       bot.idleClock += dt;
       // If blocked temporarily by a teammate, wait and then choose a
       // different graph variant instead of clipping through a wall.
-      if (bot.idleClock > 1.6) this.reroute(bot);
+      if (bot.idleClock > .68 + .23*hash(bot.id)) this.reroute(bot);
       bot.speed *= Math.exp(-dt * 6);
     } else bot.idleClock = 0;
     if (moved > 0 && !bot.target && bot.contactTime <= 0)
@@ -1143,8 +1169,8 @@ export class QasrBots {
       bot.duck +=
         ((bot.boostReady
           ? 0.85
-          : bot.target && bot.gait < 0.29 && bot.slot % 3 === 0 && active
-            ? 0.32
+          : bot.target && bot.gait < 0.31 && (bot.slot % 3 === 0 || !bot.coverSide) && active
+            ? 0.58
             : 0) -
           bot.duck) *
         (1 - Math.exp(-dt * 6));

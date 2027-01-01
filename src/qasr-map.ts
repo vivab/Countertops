@@ -182,7 +182,21 @@ class CityArt {
   finish() {
     for (const [kind, gs] of this.batches) {
       if (!gs.length) continue;
-      const mesh = new T.Mesh(mergeGeometries(gs), this.materials.get(kind)!);
+      const geometry=mergeGeometries(gs);
+      // Static linear vertex tints and unit normals need less bandwidth
+      // than six floats per vertex. Keep position and tiled UV precision.
+      const color=geometry.getAttribute("color");
+      const normal=geometry.getAttribute("normal");
+      const packed=new Uint8Array(color.count*3);
+      const normals=new Int16Array(normal.count*3);
+      for(let i=0;i<packed.length;i++){
+        packed[i]=Math.round(clamp(color.array[i],0,1)*255);
+        normals[i]=Math.round(clamp(normal.array[i],-1,1)*32767);
+      }
+      geometry.setAttribute("color",new T.BufferAttribute(packed,3,true));
+      geometry.setAttribute("normal",new T.BufferAttribute(normals,3,true));
+      const mesh = new T.Mesh(geometry, this.materials.get(kind)!);
+      mesh.matrixAutoUpdate=false;
       mesh.name = "qasr-" + kind;
       // Ground sheets need not take part in the shadow draw pass. Other
       // batches contain only static geometry. No per-block meshes remain.
@@ -1332,7 +1346,240 @@ function groundOcclusion(scene:T.Scene) {
   mesh.name='qasr-contact-shade'
   scene.add(mesh)
 }
+// The three central interiors are readable from the entrances. Their painted
+// wall panels and ceiling fixtures share the city's existing material batches.
+function coveredRooms(art: CityArt) {
+  const brass = 0xb88b53,
+    ivory = 0xf2dab0,
+    walnut = 0x5d3925;
+  const pendant = (x: number, y: number, z: number, accent: number) => {
+    art.cylinder(x, y - 0.12, z, 0.026, 0.026, 0.24, 6, "dark", walnut);
+    art.cylinder(x, y - 0.28, z, 0.07, 0.208, 0.12, 8, "trim", brass);
+    art.cylinder(x, y - 0.46, z, 0.172, 0.122, 0.255, 8, "trim", accent);
+    art.cylinder(x, y - 0.63, z, 0.155, 0.026, 0.095, 8, "trim", brass);
+    for (let i = 0; i < 8; i++) {
+      const a = (i * tau) / 8;
+      art.box(
+        x + 0.15 * Math.sin(a),
+        y - 0.46,
+        z + 0.15 * Math.cos(a),
+        0.018,
+        0.28,
+        0.018,
+        "dark",
+        walnut,
+        a,
+      );
+    }
+  };
+  // Recessed scalloped fanlights, cedar lattice and glazed tile dados.
+  function niche(x: number, z: number, angle: number, accent: number) {
+    const c = Math.cos(angle),
+      s = Math.sin(angle);
+    function trim(
+      dx: number,
+      y: number,
+      d: number,
+      w: number,
+      h: number,
+      t: number,
+      color: number,
+      roll = 0,
+    ) {
+      art.box(
+        x + c * dx + s * d,
+        y,
+        z - s * dx + c * d,
+        w,
+        h,
+        t,
+        "trim",
+        color,
+        angle,
+        roll,
+      );
+    }
+    trim(0, 1.56, 0.026, 1.48, 1.15, 0.023, 0x293332);
+    const fan = new T.CircleGeometry(0.74, 22, 0, Math.PI);
+    fan.rotateY(angle);
+    fan.translate(x + 0.038 * s, 2.13, z + 0.038 * c);
+    art.add(fan, "dark", 0x293332);
+    for (const side of [-1, 1])
+      trim(0.78 * side, 1.55, 0.058, 0.103, 1.2, 0.085, ivory);
+    for (let i = 0; i < 15; i++) {
+      const a = (Math.PI * (i + 0.5)) / 15;
+      trim(
+        0.78 * Math.cos(a),
+        2.13 + 0.78 * Math.sin(a),
+        0.067,
+        0.133,
+        0.16,
+        0.076,
+        i % 2 ? ivory : accent,
+        a,
+      );
+      trim(
+        0.4 * Math.cos(a),
+        2.13 + 0.4 * Math.sin(a),
+        0.054,
+        0.66,
+        0.027,
+        0.023,
+        brass,
+        a,
+      );
+    }
+    for (let i = -4; i <= 4; i++)
+      trim(0.16 * i, 1.57, 0.052, 0.04, 1.13, 0.038, walnut);
+    for (const y of [1.01, 1.24, 1.89, 2.13])
+      trim(0, y, 0.07, 1.5, 0.045, 0.055, brass);
+    trim(0, 0.955, 0.067, 1.75, 0.081, 0.15, ivory);
+    trim(0, 0.52, 0.028, 1.65, 0.71, 0.043, accent);
+    for (let i = -2; i <= 2; i++) {
+      trim(i * 0.32, 0.52, 0.056, 0.205, 0.205, 0.024, ivory, Math.PI / 4);
+      trim(i * 0.32, 0.52, 0.075, 0.121, 0.121, 0.022, accent);
+    }
+  }
+  // A workshop dial above the crates, inlaid in the west wall. The two
+  // hands have different lengths and are raised above the hour markers.
+  function dial(x: number, y: number, z: number, r: number, clock: boolean) {
+    const facing = clock ? 1 : -1;
+    const dark = clock ? 0x193a40 : 0x813622;
+    const light = clock ? 0x79a39a : 0xcf893f;
+    function disc(radius: number, forward: number, color: number) {
+      const shape = new T.CircleGeometry(radius * r, 36);
+      shape.rotateY(facing * Math.PI / 2);
+      shape.translate(x + facing * forward, y, z);
+      art.add(shape, "trim", color);
+    }
+    function bar(
+      angle: number,
+      radial: number,
+      forward: number,
+      length: number,
+      width: number,
+      color: number,
+    ) {
+      art.box(
+        x + facing * forward,
+        y + r * radial * Math.sin(angle),
+        z - r * radial * Math.cos(angle),
+        r * length,
+        r * width,
+        0.017,
+        "trim",
+        color,
+        Math.PI / 2,
+        angle,
+      );
+    }
+    disc(1, 0.018, walnut);
+    disc(0.956, 0.022, brass);
+    disc(0.911, 0.026, dark);
+    disc(0.79, 0.03, light);
+    disc(0.749, 0.033, dark);
+    const repeats = clock ? 12 : 8;
+    for (let i = 0; i < repeats; i++) {
+      const a = (i * tau) / repeats;
+      bar(a, 0.85, 0.047, 0.09, 0.046, brass);
+      bar(a, 0.6, 0.047, clock ? 0.19 : 0.25, clock ? 0.054 : 0.135, ivory);
+      if (!clock) bar(a + Math.PI / 8, 0.49, 0.05, 0.33, 0.06, brass);
+      if (clock)
+        for (let k = 1; k < 5; k++)
+          bar(a + (k * tau) / 60, 0.69, 0.044, 0.055, 0.021, light);
+    }
+    if (clock) {
+      bar(2.44, 0.22, 0.07, 0.63, 0.079, ivory);
+      bar(0.38, 0.298, 0.092, 0.818, 0.046, brass);
+    } else {
+      disc(0.33, 0.078, light);
+      disc(0.24, 0.083, dark);
+    }
+    disc(0.084, 0.106, ivory);
+  }
+  dial(-11.85, 1.98, -15.88, 1.006, true);
+  dial(7.75, 2.38, 6.83, 0.891, false);
+  for (const z of [-18.16, -13.68]) {
+    art.box(-11.816, 1.86, z, 0.052, 1.97, 1.57, "cedar", walnut);
+    art.box(-11.78, 1.86, z, 0.04, 1.85, 1.46, "trim", 0x285657);
+    for (let k = 0; k < 8; k++) {
+      art.box(
+        -11.75,
+        1.11 + k * 0.214,
+        z,
+        0.035,
+        0.038,
+        1.39,
+        "cedar",
+        0xc68a54,
+      );
+    }
+    for (const edge of [-1, 1])
+      art.box(
+        -11.737,
+        1.86,
+        z + 0.51 * edge,
+        0.043,
+        1.76,
+        0.062,
+        "cedar",
+        walnut,
+      );
+  }
+
+  for (const x of [8.52, 10.68, 12.84]) niche(x, -20.45, 0, 0x9c4631);
+  for (let i = 0; i < 5; i++) {
+    art.box(-8.8, 3.23, -18.68 + 2.03 * i, 6.12, 0.21, 0.177, "cedar", walnut);
+    art.box(7.62 + 1.55 * i, 3.235, -16.2, 0.17, 0.2, 8.52, "cedar", 0x885834);
+    art.box(7.1, 3.88, 5.97 + i * 1.52, 6.34, 0.22, 0.16, "cedar", walnut);
+  }
+  for (const z of [-18.68, -14.62, -10.56]) pendant(-9.9, 3.15, z, 0x7bc2b5);
+  for (const x of [9.17, 12.27]) pendant(x, 3.15, -18.92, 0xffc777);
+  for (const z of [6, 9, 12]) pendant(7.1, 3.8, z, 0xe89c4c);
+  // Ochre runners mark the two turns on the raised saffron landing.
+  for (const sign of [-1, 1]) {
+    const x = 7.1 + sign * 0.52;
+    art.box(x, 0.728, 9, 0.087, 0.009, 7.36, "trim", 0xb67033);
+    for (let i = 0; i < 14; i++)
+      art.box(
+        x - sign * 0.16,
+        0.73,
+        5.63 + i * 0.51,
+        0.13,
+        0.009,
+        0.13,
+        "trim",
+        0x71412d,
+        Math.PI / 4,
+      );
+  }
+  // A pair of patinated copper cupolas breaks the customs roofline.
+  for (const [x, r] of [
+    [9, 1.24],
+    [12.68, 0.88],
+  ]) {
+    art.cylinder(x, 6.44, -17.5, r, r, 0.88, 16, "limestone", 0xdfbe93);
+    art.cylinder(x, 6.88, -17.5, r + 0.12, r + 0.04, 0.135, 16, "trim", brass);
+    const cap = new T.SphereGeometry(r, 20, 8, 0, tau, 0, Math.PI / 2);
+    cap.scale(1, 0.95, 1);
+    cap.translate(x, 6.94, -17.5);
+    art.add(cap, "trim", 0x40716b);
+    art.cylinder(
+      x,
+      7.06 + 0.95 * r,
+      -17.5,
+      0.017,
+      0.106,
+      0.47,
+      8,
+      "trim",
+      brass,
+    );
+  }
+}
+
 function districtArt(art: CityArt) {
+  coveredRooms(art);
   overhead(art,new V(-5.3,5.86,-14.5),new V(6.7,5.46,-18.95),1.14)
   overhead(art,new V(-5.3,5.42,-11.9),new V(3.96,5.43,5.5),1.31)
   overhead(art,new V(-2.6,4.12,8),new V(4,5.7,11.3),.84)

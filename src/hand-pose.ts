@@ -110,10 +110,13 @@ export class HandPose {
         new T.Matrix4().makeBasis(vec(0, 0, -1), vec(0, -1, 0), vec(-1, 0, 0)),
       )
       hand.quaternion.premultiply(
-        new T.Quaternion().setFromEuler(new T.Euler(0, yaw, -bank, 'YZX')),
+        new T.Quaternion().setFromEuler(
+          new T.Euler(0, 0.39 + yaw, bank, 'YZX'),
+        ),
       )
+      hand.rotateZ(-0.36)
       hand.position.set(0, 0, 8.29).applyQuaternion(hand.quaternion)
-      hand.position.add(vec(-1.07, (base[1] + base[2]) * 0.5 - 1.58, dz))
+      hand.position.add(vec(-0.75, (base[1] + base[2]) * 0.5 - 1.9, dz))
       hand.updateMatrix()
       for (let f = 0; f < 4; f++) {
         const z = dz + (f - 1.5) * 1.99

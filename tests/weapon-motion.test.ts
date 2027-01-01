@@ -8,6 +8,7 @@ import { Arsenal, step, type Player } from '../src/simulation'
 import { View, type Kit } from '../src/models'
 import { makeHeldProp } from '../src/view-skins'
 import { WEAPONS } from '../src/weapon-catalog'
+import { wristMounts } from '../src/wrist'
 
 // Exercise the real GLB, skeleton, pivot transforms and motion code without
 // a GPU. Only the canvas used to paint two material maps is stubbed.
@@ -511,7 +512,7 @@ test('belt advances after each shot and shows only available links on a partial 
   update(7)
   count(0)
   w.reload()
-  update(Math.round(w.duration * 0.56 / step))
+  update(Math.round((w.duration * 0.56) / step))
   assert.ok(!box.visible)
   count(4)
   w.switchTo(1)
@@ -556,8 +557,11 @@ test('both knife inspections keep the wrists aligned and the fingertip on the fl
     const handToArm = (i: number) => {
       // The left palm is mirrored. Read rotation independently of its scale.
       const palm = hands[i]
-      return palm.parent!.quaternion.clone().multiply(palm.quaternion)
-        .invert().multiply(view.arms[i].quaternion)
+      return palm
+        .parent!.quaternion.clone()
+        .multiply(palm.quaternion)
+        .invert()
+        .multiply(view.arms[i].quaternion)
     }
     const cuff = hands.map((_, i) => handToArm(i))
     const previous = view.rig.quaternion.clone()
@@ -601,4 +605,147 @@ test('interrupting the knife inspection starts a strike immediately and cancels 
   update(180)
   assert.equal(w.action, '')
   assert.deepEqual(cues, ['cloth'])
+})
+
+test('all equipped hands stay seated and within the bend cone throughout the animation', () => {
+  const view = new View(make)
+  const w = new Arsenal()
+  const p = { ground: true, land: 0, speed: 0, duck: 0, phase: 0, vy: 0 }
+  let frame = 0,
+    team: 0 | 1 = 0
+  function advance(frames: number) {
+    for (let i = 0; i < frames; i++) {
+      w.tick(step, () => {})
+      p.phase += p.speed * step * 2.45
+      view.update(w, p as Player, ++frame * step, team)
+      const id = w.gun.id
+      const slot = w.slot
+      const part = view.pieces[slot]
+      const twin = id === 'dualies'
+      const stock = view.rig.getObjectByName('stockHand')!
+      const hands = [
+        twin
+          ? view.rig.children.find((o) => o.visible && o.scale.x < 0)!
+          : part.l,
+        stock.visible ? stock : part.r,
+      ]
+      hands.forEach((h, j) => {
+        const arm = view.arms[j]
+        const context = [id, w.action, i, j].join(' ')
+        assert.ok(
+          h.visible && Number.isFinite(view.rig.position.length()),
+          context,
+        )
+        const end = arm.localToWorld(new T.Vector3(0, 33, 0))
+        const inFrame =
+          end.z < -0.01 &&
+          Math.abs(end.x) < -1.17 * end.z &&
+          Math.abs(end.y) < -0.543 * end.z
+        assert.ok(!inFrame, context + ' exposed sleeve end')
+        const palm =
+          slot === 2 || (!j && !slot)
+            ? h.getObjectByName('handBasis')
+            : undefined
+        const mount = palm
+          ? wristMounts.cradle
+          : !j && !twin
+            ? wristMounts.brace
+            : h === stock
+              ? wristMounts.stock
+              : wristMounts.pistol
+        const center = (
+          palm ? palm.position.clone() : new T.Vector3(...mount.origin)
+        )
+          .multiply(h.scale)
+          .applyQuaternion(h.quaternion)
+          .add(h.position)
+        assert.ok(arm.position.distanceTo(center) < 0.001, context + ' cuff')
+        const axis = new T.Vector3(...mount.towardElbow)
+        if (h.scale.x < 0) axis.x *= -1
+        if (palm) axis.applyQuaternion(palm.quaternion)
+        const bend = axis
+          .applyQuaternion(h.quaternion)
+          .angleTo(new T.Vector3(0, 1, 0).applyQuaternion(arm.quaternion))
+        assert.ok(bend <= (28.01 * Math.PI) / 180, context + ' bend ' + bend)
+      })
+    }
+  }
+  for (const g of WEAPONS) {
+    team = g.team === 't' ? 1 : 0
+    assert.ok(w.equipWeapon(g.id, team))
+    advance(45)
+    p.speed = g.speed
+    advance(25)
+    p.ground = false
+    p.vy = 4
+    advance(12)
+    p.vy = -4
+    advance(12)
+    p.ground = true
+    p.vy = 0
+    p.speed = 0
+    p.land = 0.06
+    p.duck = 1
+    advance(14)
+    p.land = p.duck = 0
+    w.start('inspect', g.inspect)
+    advance(Math.ceil(g.inspect / step) + 5)
+    assert.ok(w.fire(false), g.id)
+    advance(80)
+    if (g.slot !== 2) {
+      w.mag.ammo = 0
+      w.reload()
+      assert.equal(w.action, 'reload', g.id)
+      advance(Math.ceil(g.reload / step) + 5)
+    }
+  }
+})
+
+test('switches lower the complete prior pose before showing the new grip', () => {
+  const { w, view, update } = rig('ak47')
+  for (const slot of [1, 2, 0]) {
+    const old = view.pieces[w.slot]
+    w.start('inspect', w.gun.inspect)
+    update(36)
+    const start = view.rig.position.y
+    const hold = old.r.position.clone()
+    view.lowerWeapon()
+    w.switchTo(slot)
+    update(3)
+    assert.ok(old.r.visible && old.r.position.equals(hold))
+    assert.ok(view.rig.position.y < start - 0.06)
+    update(3)
+    assert.ok(view.pieces[slot].r.visible)
+    assert.ok(view.rig.position.y < -0.4)
+    update(24)
+    assert.ok(view.rig.position.y > -0.2)
+    assert.equal(w.action, '')
+  }
+})
+
+test('each utility has a bounded lift and returns to the equipped model', () => {
+  const { view, w, update } = rig('m4')
+  for (const id of [
+    'flash',
+    'fake-flash',
+    'he',
+    'smoke',
+    'molotov',
+    'incendiary',
+  ] as const) {
+    const ammo = w.mag.ammo
+    view.showUtility(id)
+    update(1)
+    const start = view.rig.position.y
+    update(18)
+    assert.ok(view.rig.position.y > start + 0.15)
+    assert.ok(view.pieces[1].r.visible)
+    for (const arm of view.arms)
+      assert.ok(Number.isFinite(arm.quaternion.length()))
+    view.showUtility(null)
+    update(1)
+    update(18)
+    assert.ok(view.pieces[0].r.visible)
+    assert.equal(w.mag.ammo, ammo)
+  }
 })

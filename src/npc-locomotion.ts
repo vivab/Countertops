@@ -35,6 +35,7 @@ export class NpcLocomotion {
   private vx = 0;
   private vz = 0;
   private turn = 0;
+  private compression = 0;
   private hips = 0;
   private step: Step | null = null;
   private next: 0 | 1 = 0;
@@ -125,12 +126,18 @@ export class NpcLocomotion {
       this.feet[1] = this.nominal(root, yaw, 1, duck, floor);
       this.step = null;
       this.vx = this.vz = this.turn = 0;
+      this.compression = 0;
       this.hips = root.y + 0.914 - 0.28 * duck;
       this.yaw = yaw;
       this.hasReset = true;
       this.starting = true;
     } else {
-      const k = 1 - Math.exp(-dt * 13);
+      // On a descending stair the trailing heel stays planted. Absorb the
+      // drop at the pelvis, inside the IK reach envelope.
+      this.compression = Math.max(this.compression*Math.exp(-dt*12),
+        clamp(this.root!.y-root.y,0,.24)*.16);
+      const braking = distance(root,this.root!) / dt < .18;
+      const k = 1 - Math.exp(-dt * (braking ? 26 : 13));
       const rawX = (root.x - this.root!.x) / dt,
         rawZ = (root.z - this.root!.z) / dt;
       // The first step follows the actual acceleration rather than leaving
@@ -243,7 +250,9 @@ export class NpcLocomotion {
       // Heel rises early in the swing and passes under the hips. The boot
       // travels faster mid-stride and settles into a locked contact.
       const run = clamp((speed - 1.6) / 1.7);
-      const blend = ease(u) - run * 0.047 * Math.sin(Math.PI * u) ** 2;
+      // End with a near-vertical touchdown so the boot does not skate
+      // along the floor in the last few frames before it locks.
+      const blend = ease(clamp(u / .93)) - run * .035 * Math.sin(Math.PI * u) ** 2;
       const x = mix(step.from.x, step.to.x, blend),
         z = mix(step.from.z, step.to.z, blend);
       const rise =
@@ -322,7 +331,7 @@ export class NpcLocomotion {
       );
     }
     const bob = this.step ? 0.012 * Math.sin(phase) ** 2 : 0;
-    const desired = root.y + 0.91 - 0.28 * duck - 0.027 * gait + bob;
+    const desired = root.y + 0.91 - 0.28 * duck - 0.027 * gait + bob - this.compression;
     const hipGoal = Math.min(upper, Math.max(lower, desired));
     if (this.hasReset) {
       this.hips = hipGoal;

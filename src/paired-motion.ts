@@ -50,9 +50,11 @@ export function posePair(
     w.action === 'draw' ? 1 - ramp(t, left ? 0.14 : 0, left ? 0.99 : 0.81) : 0
   const checking = w.action === 'inspect'
   if (checking) {
+    // Let the first wrist move back out before the second comes in.
+    // The off hand lowers toward its own side instead of crossing the sight.
     part.focus = left
-      ? ramp(t, 0.36, 0.63) - ramp(t, 0.74, 0.98)
-      : ramp(t, 0.02, 0.22) - ramp(t, 0.33, 0.58)
+      ? ramp(t, 0.435, 0.656) - ramp(t, 0.761, 0.988)
+      : ramp(t, 0.012, 0.239) - ramp(t, 0.344, 0.565)
     part.both = Math.sin(t * Math.PI) ** 2
   }
   // An interruption blends the last inspect pose out while the individual
@@ -71,15 +73,15 @@ export function posePair(
   pivot.position.set(
     s *
       (14.65 +
-        1.86 * both -
-        7 * focus +
+        1.24 * both -
+        4.25 * focus +
         3.1 * draw -
-        2.27 * cant +
+        1.1 * cant +
         0.47 * kick),
     (left ? -0.65 : 0) +
       0.17 * sway +
-      3.98 * focus -
-      1.42 * both -
+      4.18 * focus -
+      1.72 * both -
       22 * draw -
       11.14 * dip +
       3.58 * cant +
@@ -87,34 +89,34 @@ export function posePair(
       0.64 * snap,
     (left ? 0.86 : 0) +
       0.23 * sway -
-      5.8 * focus +
+      3.84 * focus +
       4.4 * draw +
-      4.68 * dip +
+      3.49 * dip +
       1.2 * kick -
       0.69 * snap,
   )
   pivot.rotation.set(
-    0.019 +
+    0.009 +
       0.048 * kick +
-      0.28 * focus +
-      0.51 * draw +
-      0.31 * cant -
-      0.42 * dip +
+      0.234 * focus +
+      0.325 * draw +
+      0.255 * cant -
+      0.322 * dip +
       0.089 * snap,
     s *
-      (0.067 +
-        0.68 * focus -
-        0.08 * both +
-        0.22 * draw +
-        0.31 * cant -
+      (0.018 +
+        0.604 * focus -
+        0.032 * both +
+        0.164 * draw +
+        0.247 * cant -
         0.013 * kick),
     s *
-      (0.042 -
-        0.84 * focus -
-        0.22 * both +
-        0.54 * draw -
-        0.98 * cant -
-        0.091 * snap -
+      (0.014 -
+        0.313 * focus -
+        0.053 * both +
+        0.293 * draw -
+        0.348 * cant -
+        0.043 * snap -
         0.017 * kick),
     'YXZ',
   )

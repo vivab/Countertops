@@ -252,6 +252,8 @@ export class Player {
   land = 0
   ground = false
   phase = 0
+  bob = 0
+  landingDip = 0
   hp = 100
   armor = 100
   constructor(public world: R.World) {
@@ -303,7 +305,10 @@ export class Player {
       (speed * (1 - 0.55 * this.duck)) / Math.max(1, Math.hypot(x, z))
     const s = Math.sin(yaw),
       c = Math.cos(yaw),
-      k = this.ground ? step * 13 : step * 1.65
+      braking =
+        x * x + z * z < 0.001 ||
+        (x * c + z * s) * this.vx + (z * c - x * s) * this.vz < 0,
+      k = step * (this.ground ? (braking ? 16 : 13) : 1.65)
     this.vx += ((x * c + z * s) * scale - this.vx) * k
     this.vz += ((z * c - x * s) * scale - this.vz) * k
     // The caller authorizes this arcade boost only on a designated map
@@ -326,6 +331,11 @@ export class Player {
       this.vy = 0
       this.phase += Math.hypot(m.x, m.z) * 2.45
     } else if (this.vy > 0 && m.y < 0.001) this.vy = 0
+    // Camera motion follows travel, even when pushing into a wall.
+    const pace = this.ground ? Math.min(speed, Math.hypot(m.x, m.z) / step) : 0
+    this.bob += (pace - this.bob) * (1 - Math.exp(-step * 11))
+    this.landingDip +=
+      (this.land - this.landingDip) * (1 - Math.exp(-step * 20))
     this.body.setNextKinematicTranslation({
       x: p.x + m.x,
       y: p.y + m.y,

@@ -1,3 +1,4 @@
+import { mountHudEditor } from './hud-editor'
 import { armoryIconUrl } from './armory-icons'
 import { RadialWheel } from './radial-wheel'
 import { weaponWheelIcon } from './wheel-icons'
@@ -145,7 +146,8 @@ export class Controls {
       Array.from(keysDown).some((code) => (codes[code] ?? code) === action)
     const portrait = matchMedia('(orientation: portrait) and (hover: none)')
     const blocked = () =>
-      menu.open || (el('result') as HTMLDialogElement).open ||
+      menu.open ||
+      (el('result') as HTMLDialogElement).open ||
       document.hidden ||
       portrait.matches ||
       document.body.classList.contains('qasr-paused')
@@ -265,6 +267,7 @@ export class Controls {
             icons[b.dataset.icon!] +
             '"/></svg>'),
       )
+    mountHudEditor()
     const stick = el('stick')
     const axis = (e: PointerEvent) => {
       const r = stick.getBoundingClientRect(),
@@ -275,7 +278,11 @@ export class Controls {
       this.x = x / d
       this.y = y / d
       ;(stick.firstChild as HTMLElement).style.transform =
-        'translate(' + this.x * radius + 'px,' + this.y * radius + 'px)'
+        'translate(' +
+        this.x * stick.offsetWidth * 0.34 +
+        'px,' +
+        this.y * stick.offsetWidth * 0.34 +
+        'px)'
     }
     // Cancel only the affected pointer. Implicit capture loss after a normal
     // pointerup is harmless because that contact has already been removed.

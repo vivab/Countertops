@@ -333,26 +333,43 @@ export class RadialWheel {
       this.centerLabel.textContent = label ?? ''
   }
   private position() {
-    const margin = 10
-    this.size = Math.min(
-      300,
-      window.innerWidth - 2 * margin,
-      window.innerHeight - 2 * margin,
-    )
-    const r = this.trigger.getBoundingClientRect(),
-      half = this.size / 2
+    const safe = document.getElementById('hud-safe')?.getBoundingClientRect()
+    const left = Math.max(10, safe?.left ?? 0),
+      top = Math.max(10, safe?.top ?? 0)
+    const right = Math.min(innerWidth - 10, safe?.right ?? innerWidth)
+    const bottom = Math.min(innerHeight - 10, safe?.bottom ?? innerHeight)
+    this.size = Math.min(300, right - left, bottom - top)
+    const r = this.trigger.getBoundingClientRect()
+    // In tap mode the original button must remain a reachable cancel
+    // target. A bottom-mounted trigger otherwise sits under the last
+    // sector, especially with just two grenades. For a held gesture keep
+    // the wheel as close as possible to the captured finger.
+    let x = r.x + r.width / 2
+    let y = r.y + r.height / 2
+    if (this.mode === 'latched') {
+      const above = r.top - top - 8,
+        below = bottom - r.bottom - 8
+      const before = r.left - left - 8,
+        after = right - r.right - 8
+      if (Math.max(above, below) >= Math.min(230, this.size)) {
+        this.size = Math.min(this.size, Math.max(above, below))
+        y =
+          above > below
+            ? r.top - 8 - this.size / 2
+            : r.bottom + 8 + this.size / 2
+      } else if (Math.max(before, after) >= 210) {
+        this.size = Math.min(this.size, Math.max(before, after))
+        x =
+          before > after
+            ? r.left - 8 - this.size / 2
+            : r.right + 8 + this.size / 2
+      }
+    }
+    const half = this.size / 2
     const limit = (v: number, min: number, max: number) =>
       Math.max(min, Math.min(max, v))
-    this.centerX = limit(
-      r.x + r.width / 2,
-      margin + half,
-      window.innerWidth - margin - half,
-    )
-    this.centerY = limit(
-      r.y + r.height / 2,
-      margin + half,
-      window.innerHeight - margin - half,
-    )
+    this.centerX = limit(x, left + half, right - half)
+    this.centerY = limit(y, top + half, bottom - half)
     this.root.style.width = this.root.style.height = this.size + 'px'
     this.root.style.left = this.centerX - half + 'px'
     this.root.style.top = this.centerY - half + 'px'
@@ -383,12 +400,28 @@ export class RadialWheel {
       this.size,
       this.items.length,
     )
-    return index !== null && this.items[index]?.available
-      ? this.items[index].id
-      : null
+    if (index === null || !this.items[index]?.available) return null
+    // At a sector boundary a few pixels of thumb jitter must not change
+    // the highlighted slot on pointerup. Never extend the cancel zones.
+    const last = this.items.findIndex(
+      (i) => i.id === this.hovered && i.available,
+    )
+    if (last >= 0 && last !== index) {
+      const offset =
+        Math.atan2(x - this.centerX, this.centerY - y) -
+        (last * TAU) / this.items.length
+      if (
+        Math.abs(Math.atan2(Math.sin(offset), Math.cos(offset))) <
+        Math.PI / this.items.length + 0.066
+      )
+        return this.items[last].id
+    }
+    return this.items[index].id
   }
   private hover(x: number, y: number) {
-    this.hovered = this.target(x, y)
+    const next = this.target(x, y)
+    if (next === this.hovered) return
+    this.hovered = next
     this.paint()
   }
   private choose(id: string) {

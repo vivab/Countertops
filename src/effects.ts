@@ -100,9 +100,12 @@ export class Effects {
       return { mesh, v: new V(), life: 0, spark: false }
     })
     const hole = new T.Mesh(
-      new T.CircleGeometry(0.039, 10),
+      new T.CircleGeometry(0.016, 9),
       new T.MeshBasicMaterial({
-        color: 0x211c18,
+        color: 0x433830,
+        transparent: true,
+        opacity: 0.7,
+        depthWrite: false,
         polygonOffset: true,
         polygonOffsetFactor: -2,
       }),
@@ -155,6 +158,7 @@ export class Effects {
     if (n && type !== 'target') {
       const m = this.marks[this.mark++ % 50]
       m.visible = true
+      m.scale.setScalar(type === 'steel' ? 0.78 : 1)
       m.position.copy(point).addScaledVector(n, 0.002)
       m.lookAt(point.clone().add(n))
     }
@@ -246,6 +250,8 @@ export function fireSound(
 
 export function sound(kind: string) {
   if (!audio) return
+  const feedback =
+    kind === 'confirmed' || kind === 'precision' || kind === 'contact'
   const brush = kind === 'brush'
   const fabric = kind === 'cloth'
   const length = brush ? 0.412 : fabric ? 0.283 : kind === 'knife' ? 0.18 : 0.09
@@ -260,6 +266,17 @@ export function sound(kind: string) {
     const hz = kind === 'out' ? 5800 : kind === 'in' ? 3100 : 6700
     for (let i = 0; i < a.length; i++) {
       const t = i / audio.sampleRate
+      if (feedback) {
+        const freq =
+          kind === 'confirmed' ? 1240 : kind === 'precision' ? 1810 : 910
+        const phase = 2 * Math.PI * freq * t
+        a[i] =
+          (0.31 * rand() * Math.exp(-t * 230) +
+            0.47 * Math.sin(phase) +
+            0.17 * Math.sin(phase * 1.52)) *
+          Math.exp(-t * (kind === 'confirmed' ? 55 : 92))
+        continue
+      }
       if (fabric || brush) {
         // A soft pass of fabric and a much finer fingertip scrape.
         // Taper both ends so the break between motions stays quiet.
@@ -285,7 +302,7 @@ export function sound(kind: string) {
       : kind === 'knife'
         ? 900
         : 6100
-  gain.gain.value = brush ? 0.087 : fabric ? 0.165 : 0.29
+  gain.gain.value = feedback ? 0.21 : brush ? 0.087 : fabric ? 0.165 : 0.29
   source.buffer = b
   source.connect(filter).connect(gain).connect(audio.destination)
   source.start()
